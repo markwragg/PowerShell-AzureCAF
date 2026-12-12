@@ -13,6 +13,7 @@ function Select-CafMatch {
     .EXAMPLE
         Select-CafMatch -InputObject $definitions -Property ResourceType -Value 'Microsoft.Compute/virtualMachines'
     #>
+    [Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSReviewUnusedParameter', 'Property', Justification = 'False positive: -Property is used inside the .Where() method scriptblocks, which PSScriptAnalyzer does not trace into.')]
     [CmdletBinding()]
     param(
         [Parameter(Mandatory)]
