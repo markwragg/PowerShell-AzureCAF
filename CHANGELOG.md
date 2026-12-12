@@ -1,6 +1,6 @@
 # Change Log
 
-## !Deploy
+## [0.9.1] - 2026-12-12
 
 * [Fix] `New-CafResourceName`/`Get-CafResourceName` no longer leak values between piped objects. A property bound from one object (e.g. `InstanceNumber`, `Suffix` or `Region`) was still treated as explicitly passed for a later object that lacked it - giving that object an instance number of `000`, or skipping the `-ConventionPath` file's default for it - and a row with an empty `Region` (e.g. from `Import-Csv`) inherited the previous row's region abbreviation.
 * [Fix] `New-CafResourceName`/`Get-CafResourceName` no longer leave a trailing separator where a too-long name is trimmed, which previously produced a doubled separator before the instance number/random suffix (e.g. `name--001`) or an error for resource types whose names can't end in one.
