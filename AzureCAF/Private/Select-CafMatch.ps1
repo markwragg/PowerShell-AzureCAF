@@ -28,11 +28,13 @@ function Select-CafMatch {
         $Value
     )
 
-    $exact = @($InputObject | Where-Object { $_.$Property -eq $Value })
+    # The .Where() method rather than the Where-Object cmdlet: this runs on every name generated or
+    # tested (often several times per call), and avoiding the pipeline makes it many times faster.
+    $exact = @($InputObject.Where({ $_.$Property -eq $Value }))
     if ($exact.Count -gt 0) {
         return $exact
     }
 
     $pattern = Get-CafWildcardPattern -Value $Value
-    @($InputObject | Where-Object { $_.$Property -like $pattern })
+    @($InputObject.Where({ $_.$Property -like $pattern }))
 }
