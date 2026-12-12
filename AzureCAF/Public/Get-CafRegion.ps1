@@ -45,7 +45,7 @@ function Get-CafRegion {
     $definitions = $AllDefinitions
 
     if ($Region) {
-        $definitions = @($AllDefinitions | Where-Object Slug -EQ $Region)
+        $definitions = @($AllDefinitions.Where({ $_.Slug -eq $Region }))
 
         if ($definitions.Count -eq 0) {
             $definitions = Select-CafMatch -InputObject $AllDefinitions -Property Region -Value $Region

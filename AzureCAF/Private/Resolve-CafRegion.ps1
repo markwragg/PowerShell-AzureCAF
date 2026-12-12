@@ -36,7 +36,7 @@ function Resolve-CafRegion {
 
     $definitions = @(Get-CafRegionDefinition)
 
-    $candidates = @($definitions | Where-Object { $_.Region -eq $Region -or $_.DisplayName -eq $Region -or $_.Slug -eq $Region })
+    $candidates = @($definitions.Where({ $_.Region -eq $Region -or $_.DisplayName -eq $Region -or $_.Slug -eq $Region }))
 
     if ($candidates.Count -eq 0) {
         $candidates = Select-CafMatch -InputObject $definitions -Property Region -Value $Region

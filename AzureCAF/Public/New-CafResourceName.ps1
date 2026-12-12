@@ -274,6 +274,10 @@ function New-CafResourceName {
             }
         }
 
+        # Only what was passed on the command line is bound at this point - pipeline input binds later,
+        # per object - so this is the baseline the process block's finally resets $PSBoundParameters to.
+        $CommandLineParameters = @($PSBoundParameters.Keys)
+
         $Convention = $null
         if ($ConventionPath) {
             if (-not (Test-Path -Path $ConventionPath -PathType Leaf)) {
@@ -298,175 +302,203 @@ function New-CafResourceName {
     }
 
     process {
-        if (-not $ResourceType -and -not $Alias -and -not $Resource -and -not $TerraformResourceType) {
-            Write-Error 'Specify -ResourceType, -Alias, -Resource or -TerraformResourceType to identify the resource type.'
-            return
-        }
-
-        $definition = Resolve-CafResourceDefinition -ResourceType $ResourceType -Alias $Alias -Resource $Resource -TerraformResourceType $TerraformResourceType
-
-        if (-not $definition) {
-            return
-        }
-
-        Write-Verbose "Resolved to $($definition.ResourceType) [$($definition.Resource)] (slug '$($definition.Slug)', max length $($definition.MaxLength), dashes $($definition.Dashes), lowercase $($definition.Lowercase))."
-
-        $EffectivePrefix = if ($PSBoundParameters.ContainsKey('Prefix')) { $Prefix } else { $Convention.Prefix }
-        $EffectiveSuffix = if ($PSBoundParameters.ContainsKey('Suffix')) { $Suffix } else { $Convention.Suffix }
-
-        $EffectiveRegion = if ($PSBoundParameters.ContainsKey('Region')) { $Region } else { $Convention.Region }
-
-        if ($EffectiveRegion) {
-            $RegionDefinition = Resolve-CafRegion -Region $EffectiveRegion
-
-            if (-not $RegionDefinition) {
+        try {
+            if (-not $ResourceType -and -not $Alias -and -not $Resource -and -not $TerraformResourceType) {
+                Write-Error 'Specify -ResourceType, -Alias, -Resource or -TerraformResourceType to identify the resource type.'
                 return
             }
 
-            Write-Verbose "Resolved region '$EffectiveRegion' to '$($RegionDefinition.Region)' (slug '$($RegionDefinition.Slug)')."
-            $EffectiveRegionSlug = $RegionDefinition.Slug
-        }
+            $definition = Resolve-CafResourceDefinition -ResourceType $ResourceType -Alias $Alias -Resource $Resource -TerraformResourceType $TerraformResourceType
 
-        $EffectiveSeparator = if ($PSBoundParameters.ContainsKey('Separator')) { $Separator } elseif ($null -ne $Convention.Separator) { $Convention.Separator } else { $Separator }
-        $EffectiveCasing = if ($PSBoundParameters.ContainsKey('Casing')) { $Casing } elseif ($Convention.Casing) { $Convention.Casing } else { $Casing }
-        $EffectiveInstanceNumberPadding = if ($PSBoundParameters.ContainsKey('InstanceNumberPadding')) { $InstanceNumberPadding } elseif ($Convention.InstanceNumberPadding) { $Convention.InstanceNumberPadding } else { $InstanceNumberPadding }
-        $EffectiveRandomSuffixLength = if ($PSBoundParameters.ContainsKey('RandomSuffixLength')) { $RandomSuffixLength } elseif ($null -ne $Convention.RandomSuffixLength) { $Convention.RandomSuffixLength } else { $RandomSuffixLength }
+            if (-not $definition) {
+                return
+            }
 
-        if ($EffectiveInstanceNumberPadding -lt 1 -or $EffectiveInstanceNumberPadding -gt 10) {
-            Write-Error "InstanceNumberPadding from the naming convention must be between 1 and 10, but was $EffectiveInstanceNumberPadding."
-            return
-        }
+            Write-Verbose "Resolved to $($definition.ResourceType) [$($definition.Resource)] (slug '$($definition.Slug)', max length $($definition.MaxLength), dashes $($definition.Dashes), lowercase $($definition.Lowercase))."
 
-        if ($EffectiveRandomSuffixLength -lt 0 -or $EffectiveRandomSuffixLength -gt 24) {
-            Write-Error "RandomSuffixLength from the naming convention must be between 0 and 24, but was $EffectiveRandomSuffixLength."
-            return
-        }
+            $EffectivePrefix = if ($PSBoundParameters.ContainsKey('Prefix')) { $Prefix } else { $Convention.Prefix }
+            $EffectiveSuffix = if ($PSBoundParameters.ContainsKey('Suffix')) { $Suffix } else { $Convention.Suffix }
 
-        if ($EffectiveCasing -notin 'None', 'Lower', 'Upper', 'Title') {
-            Write-Error "Casing from the naming convention must be one of 'None', 'Lower', 'Upper' or 'Title', but was '$EffectiveCasing'."
-            return
-        }
+            $EffectiveRegion = if ($PSBoundParameters.ContainsKey('Region')) { $Region } else { $Convention.Region }
 
-        if ($NoClean) {
-            $CleanPrefix = $EffectivePrefix
-            $CleanSuffix = $EffectiveSuffix
-            $CleanRegionSlug = $EffectiveRegionSlug
-        }
-        else {
-            $CleanPrefix = Get-CleanString -InputObject $EffectivePrefix -Pattern $definition.InvalidCharsRegex
-            $CleanSuffix = Get-CleanString -InputObject $EffectiveSuffix -Pattern $definition.InvalidCharsRegex
-            $CleanRegionSlug = Get-CleanString -InputObject $EffectiveRegionSlug -Pattern $definition.InvalidCharsRegex
-        }
+            # Reset per pipeline object, so a row with no region doesn't inherit the previous row's slug.
+            $EffectiveRegionSlug = $null
 
-        # $CasedSlug is kept separate from $definition.Slug (used as-is for the returned Slug property
-        # and in error/verbose messages) so casing only affects the composed Name, not the canonical
-        # CAF abbreviation callers can use to cross-reference Get-CafResourceType.
-        $CasedSlug = $definition.Slug
+            if ($EffectiveRegion) {
+                $RegionDefinition = Resolve-CafRegion -Region $EffectiveRegion
 
-        if ($EffectiveCasing -ne 'None') {
-            $CleanPrefix = Get-CasedString -InputObject $CleanPrefix -Casing $EffectiveCasing
-            $CleanSuffix = Get-CasedString -InputObject $CleanSuffix -Casing $EffectiveCasing
-            $CleanRegionSlug = Get-CasedString -InputObject $CleanRegionSlug -Casing $EffectiveCasing
-            $CasedSlug = Get-CasedString -InputObject $CasedSlug -Casing $EffectiveCasing
-        }
+                if (-not $RegionDefinition) {
+                    return
+                }
 
-        $ActualSeparator = if ($definition.Dashes) { $EffectiveSeparator } else { '' }
+                Write-Verbose "Resolved region '$EffectiveRegion' to '$($RegionDefinition.Region)' (slug '$($RegionDefinition.Slug)')."
+                $EffectiveRegionSlug = $RegionDefinition.Slug
+            }
 
-        $HasInstanceNumber = $PSBoundParameters.ContainsKey('InstanceNumber') -or $Count -gt 1
-        $StartInstanceNumber = if ($PSBoundParameters.ContainsKey('InstanceNumber')) { $InstanceNumber } else { 1 }
-        $EndInstanceNumber = $StartInstanceNumber + $Count - 1
+            $EffectiveSeparator = if ($PSBoundParameters.ContainsKey('Separator')) { $Separator } elseif ($null -ne $Convention.Separator) { $Convention.Separator } else { $Separator }
+            $EffectiveCasing = if ($PSBoundParameters.ContainsKey('Casing')) { $Casing } elseif ($Convention.Casing) { $Convention.Casing } else { $Casing }
+            $EffectiveInstanceNumberPadding = if ($PSBoundParameters.ContainsKey('InstanceNumberPadding')) { $InstanceNumberPadding } elseif ($null -ne $Convention.InstanceNumberPadding) { $Convention.InstanceNumberPadding } else { $InstanceNumberPadding }
+            $EffectiveRandomSuffixLength = if ($PSBoundParameters.ContainsKey('RandomSuffixLength')) { $RandomSuffixLength } elseif ($null -ne $Convention.RandomSuffixLength) { $Convention.RandomSuffixLength } else { $RandomSuffixLength }
 
-        # Reserve space based on the longest instance number in the sequence, so the trimmed base name
-        # (prefix/slug/region/suffix) is the same length for every generated name, not just the first one.
-        $InstanceSegment = if ($HasInstanceNumber) { $EndInstanceNumber.ToString().PadLeft($EffectiveInstanceNumberPadding, '0') } else { $null }
+            if ($EffectiveInstanceNumberPadding -lt 1 -or $EffectiveInstanceNumberPadding -gt 10) {
+                Write-Error "InstanceNumberPadding from the naming convention must be between 1 and 10, but was $EffectiveInstanceNumberPadding."
+                return
+            }
 
-        $reservedLength = 0
-        $reservedDescriptions = @()
+            if ($EffectiveRandomSuffixLength -lt 0 -or $EffectiveRandomSuffixLength -gt 24) {
+                Write-Error "RandomSuffixLength from the naming convention must be between 0 and 24, but was $EffectiveRandomSuffixLength."
+                return
+            }
 
-        if ($InstanceSegment) {
-            $reservedLength += $InstanceSegment.Length + $ActualSeparator.Length
-            $reservedDescriptions += 'the instance number'
-        }
+            if ($EffectiveCasing -notin 'None', 'Lower', 'Upper', 'Title') {
+                Write-Error "Casing from the naming convention must be one of 'None', 'Lower', 'Upper' or 'Title', but was '$EffectiveCasing'."
+                return
+            }
 
-        if ($EffectiveRandomSuffixLength -gt 0) {
-            $reservedLength += $EffectiveRandomSuffixLength + $ActualSeparator.Length
-            $reservedDescriptions += 'the random suffix'
-        }
+            if ($NoClean) {
+                $CleanPrefix = $EffectivePrefix
+                $CleanSuffix = $EffectiveSuffix
+                $CleanRegionSlug = $EffectiveRegionSlug
+            }
+            else {
+                $CleanPrefix = Get-CleanString -InputObject $EffectivePrefix -Pattern $definition.InvalidCharsRegex
+                $CleanSuffix = Get-CleanString -InputObject $EffectiveSuffix -Pattern $definition.InvalidCharsRegex
+                $CleanRegionSlug = Get-CleanString -InputObject $EffectiveRegionSlug -Pattern $definition.InvalidCharsRegex
+            }
 
-        $mainBudget = $definition.MaxLength - $reservedLength
+            # $CasedSlug is kept separate from $definition.Slug (used as-is for the returned Slug property
+            # and in error/verbose messages) so casing only affects the composed Name, not the canonical
+            # CAF abbreviation callers can use to cross-reference Get-CafResourceType.
+            $CasedSlug = $definition.Slug
 
-        if ($reservedDescriptions.Count -gt 0) {
-            Write-Verbose "Reserving $reservedLength character(s) for $($reservedDescriptions -join ' and '); $mainBudget of $($definition.MaxLength) remain for the prefix/slug/region/suffix."
-        }
-        else {
-            Write-Verbose "No reserved segments; the full $mainBudget character limit is available for the prefix/slug/region/suffix."
-        }
+            if ($EffectiveCasing -ne 'None') {
+                $CleanPrefix = Get-CasedString -InputObject $CleanPrefix -Casing $EffectiveCasing
+                $CleanSuffix = Get-CasedString -InputObject $CleanSuffix -Casing $EffectiveCasing
+                $CleanRegionSlug = Get-CasedString -InputObject $CleanRegionSlug -Casing $EffectiveCasing
+                $CasedSlug = Get-CasedString -InputObject $CasedSlug -Casing $EffectiveCasing
+            }
 
-        if ($mainBudget -lt $definition.Slug.Length) {
-            Write-Error "Not enough room within the $($definition.MaxLength) character limit for $($definition.ResourceType): '$($definition.Slug)' needs $($definition.Slug.Length) characters, but only $mainBudget are available after reserving space for $($reservedDescriptions -join ' and ')."
-            return
-        }
+            $ActualSeparator = if ($definition.Dashes) { $EffectiveSeparator } else { '' }
 
-        $resourceArr = @($CleanPrefix) + @($CasedSlug) + @($CleanSuffix) + @($CleanRegionSlug) | Where-Object { $_ }
+            $HasInstanceNumber = $PSBoundParameters.ContainsKey('InstanceNumber') -or $Count -gt 1
+            $StartInstanceNumber = if ($PSBoundParameters.ContainsKey('InstanceNumber')) { $InstanceNumber } else { 1 }
+            $EndInstanceNumber = $StartInstanceNumber + $Count - 1
 
-        $resourceName = $resourceArr -join $ActualSeparator
-        Write-Verbose "Joined '$($resourceArr -join "', '")' with separator '$ActualSeparator' -> '$resourceName' ($($resourceName.Length) characters)."
+            # Reserve space based on the longest instance number in the sequence, so the trimmed base name
+            # (prefix/slug/region/suffix) is the same length for every generated name, not just the first one.
+            $InstanceSegment = if ($HasInstanceNumber) { $EndInstanceNumber.ToString().PadLeft($EffectiveInstanceNumberPadding, '0') } else { $null }
 
-        if ($resourceName.Length -gt $mainBudget) {
-            $beforeTrimLength = $resourceName.Length
-            $resourceName = $resourceName.Substring(0, $mainBudget)
-            $reservedNote = if ($reservedDescriptions.Count -gt 0) { " (after reserving space for $($reservedDescriptions -join ' and '))" } else { '' }
-            Write-Warning "Resource name has been trimmed to $mainBudget characters due to the $($definition.MaxLength) character max length restriction$reservedNote."
-            Write-Verbose "Trimmed from $beforeTrimLength to $mainBudget characters -> '$resourceName'."
-        }
+            $reservedLength = 0
+            $reservedDescriptions = @()
 
-        # A single shared Random, created once per pipeline item rather than per generated name, so a
-        # -RandomSuffixSeed produces a reproducible sequence of distinct suffixes across the whole -Count batch.
-        $Random = if ($EffectiveRandomSuffixLength -gt 0) {
-            if ($PSBoundParameters.ContainsKey('RandomSuffixSeed')) { [System.Random]::new($RandomSuffixSeed) } else { [System.Random]::new() }
-        }
-        else {
-            $null
-        }
-        $CharPool = 'abcdefghijklmnopqrstuvwxyz0123456789'
-
-        for ($InstanceCounter = $StartInstanceNumber; $InstanceCounter -le $EndInstanceNumber; $InstanceCounter++) {
-            $FinalName = $resourceName
-
-            if ($HasInstanceNumber) {
-                $CurrentInstanceSegment = $InstanceCounter.ToString().PadLeft($EffectiveInstanceNumberPadding, '0')
-                $FinalName = $FinalName + $ActualSeparator + $CurrentInstanceSegment
-                Write-Verbose "Appended instance segment '$CurrentInstanceSegment' -> '$FinalName'."
+            if ($InstanceSegment) {
+                $reservedLength += $InstanceSegment.Length + $ActualSeparator.Length
+                $reservedDescriptions += 'the instance number'
             }
 
             if ($EffectiveRandomSuffixLength -gt 0) {
-                # Always lowercase alphanumeric, even for resource types that allow uppercase - the
-                # random suffix exists for uniqueness, not communication, and 36^RandomSuffixLength is
-                # already far more entropy than a uniqueness suffix needs.
-                $RandomSuffix = -join (1..$EffectiveRandomSuffixLength | ForEach-Object { $CharPool[$Random.Next($CharPool.Length)] })
-                $FinalName = $FinalName + $ActualSeparator + $RandomSuffix
-                Write-Verbose "Appended random suffix '$RandomSuffix' -> '$FinalName'."
+                $reservedLength += $EffectiveRandomSuffixLength + $ActualSeparator.Length
+                $reservedDescriptions += 'the random suffix'
             }
 
-            if ($definition.Lowercase -and $FinalName -cmatch '[A-Z]') {
-                $FinalName = $FinalName.ToLower()
-                Write-Warning 'Resource name has been converted to lower case due to naming requirement.'
-                Write-Verbose "Converted to lowercase -> '$FinalName'."
-            }
+            $mainBudget = $definition.MaxLength - $reservedLength
 
-            if ($FinalName -notmatch $definition.ValidationRegex) {
-                Write-Error "The generated name '$FinalName' is not valid for $($definition.ResourceType) (pattern: $($definition.ValidationRegex))."
+            if ($reservedDescriptions.Count -gt 0) {
+                Write-Verbose "Reserving $reservedLength character(s) for $($reservedDescriptions -join ' and '); $mainBudget of $($definition.MaxLength) remain for the prefix/slug/region/suffix."
             }
             else {
-                Write-Verbose "Final result: '$FinalName'."
-                [pscustomobject]@{
-                    Name                  = $FinalName
-                    ResourceType          = $definition.ResourceType
-                    Resource              = $definition.Resource
-                    Slug                  = $definition.Slug
-                    TerraformResourceType = $definition.TerraformResourceType
-                    InstanceNumber        = if ($HasInstanceNumber) { $InstanceCounter } else { $null }
-                    RandomSuffix          = if ($EffectiveRandomSuffixLength -gt 0) { $RandomSuffix } else { $null }
+                Write-Verbose "No reserved segments; the full $mainBudget character limit is available for the prefix/slug/region/suffix."
+            }
+
+            if ($mainBudget -lt $definition.Slug.Length) {
+                Write-Error "Not enough room within the $($definition.MaxLength) character limit for $($definition.ResourceType): '$($definition.Slug)' needs $($definition.Slug.Length) characters, but only $mainBudget are available after reserving space for $($reservedDescriptions -join ' and ')."
+                return
+            }
+
+            $resourceArr = @($CleanPrefix) + @($CasedSlug) + @($CleanSuffix) + @($CleanRegionSlug) | Where-Object { $_ }
+
+            $resourceName = $resourceArr -join $ActualSeparator
+            Write-Verbose "Joined '$($resourceArr -join "', '")' with separator '$ActualSeparator' -> '$resourceName' ($($resourceName.Length) characters)."
+
+            if ($resourceName.Length -gt $mainBudget) {
+                $beforeTrimLength = $resourceName.Length
+                # Don't leave a dangling separator where the cut landed - it would double up with the
+                # instance/random suffix's own separator, or fail validation for types that can't end in one.
+                $resourceName = $resourceName.Substring(0, $mainBudget)
+                if ($ActualSeparator) {
+                    $resourceName = $resourceName.TrimEnd($ActualSeparator.ToCharArray())
+                }
+                $reservedNote = if ($reservedDescriptions.Count -gt 0) { " (after reserving space for $($reservedDescriptions -join ' and '))" } else { '' }
+                Write-Warning "Resource name has been trimmed to $mainBudget characters due to the $($definition.MaxLength) character max length restriction$reservedNote."
+                Write-Verbose "Trimmed from $beforeTrimLength to $mainBudget characters -> '$resourceName'."
+            }
+
+            # A single shared Random, created once per pipeline item rather than per generated name, so a
+            # -RandomSuffixSeed produces a reproducible sequence of distinct suffixes across the whole -Count batch.
+            $Random = if ($EffectiveRandomSuffixLength -gt 0) {
+                if ($PSBoundParameters.ContainsKey('RandomSuffixSeed')) { [System.Random]::new($RandomSuffixSeed) } else { [System.Random]::new() }
+            }
+            else {
+                $null
+            }
+            $CharPool = 'abcdefghijklmnopqrstuvwxyz0123456789'
+
+            for ($InstanceCounter = $StartInstanceNumber; $InstanceCounter -le $EndInstanceNumber; $InstanceCounter++) {
+                $FinalName = $resourceName
+
+                if ($HasInstanceNumber) {
+                    $CurrentInstanceSegment = $InstanceCounter.ToString().PadLeft($EffectiveInstanceNumberPadding, '0')
+                    $FinalName = $FinalName + $ActualSeparator + $CurrentInstanceSegment
+                    Write-Verbose "Appended instance segment '$CurrentInstanceSegment' -> '$FinalName'."
+                }
+
+                if ($EffectiveRandomSuffixLength -gt 0) {
+                    # Always lowercase alphanumeric, even for resource types that allow uppercase - the
+                    # random suffix exists for uniqueness, not communication, and 36^RandomSuffixLength is
+                    # already far more entropy than a uniqueness suffix needs.
+                    $SuffixChars = [char[]]::new($EffectiveRandomSuffixLength)
+                    for ($i = 0; $i -lt $EffectiveRandomSuffixLength; $i++) {
+                        $SuffixChars[$i] = $CharPool[$Random.Next($CharPool.Length)]
+                    }
+                    $RandomSuffix = [string]::new($SuffixChars)
+                    $FinalName = $FinalName + $ActualSeparator + $RandomSuffix
+                    Write-Verbose "Appended random suffix '$RandomSuffix' -> '$FinalName'."
+                }
+
+                if ($definition.Lowercase -and $FinalName -cmatch '[A-Z]') {
+                    $FinalName = $FinalName.ToLower()
+                    Write-Warning 'Resource name has been converted to lower case due to naming requirement.'
+                    Write-Verbose "Converted to lowercase -> '$FinalName'."
+                }
+
+                # Case-sensitive, matching Test-CafResourceName, so a name this generates is never one that
+                # Test-CafResourceName (or Azure) would reject for its casing.
+                if ($FinalName -cnotmatch $definition.ValidationRegex) {
+                    Write-Error "The generated name '$FinalName' is not valid for $($definition.ResourceType) (pattern: $($definition.ValidationRegex))."
+                }
+                else {
+                    Write-Verbose "Final result: '$FinalName'."
+                    [pscustomobject]@{
+                        Name                  = $FinalName
+                        ResourceType          = $definition.ResourceType
+                        Resource              = $definition.Resource
+                        Slug                  = $definition.Slug
+                        TerraformResourceType = $definition.TerraformResourceType
+                        InstanceNumber        = if ($HasInstanceNumber) { $InstanceCounter } else { $null }
+                        RandomSuffix          = if ($EffectiveRandomSuffixLength -gt 0) { $RandomSuffix } else { $null }
+                    }
+                }
+            }
+        }
+        finally {
+            # PowerShell keeps a parameter in $PSBoundParameters once a pipeline object binds it, even
+            # after a later object lacks that property (the variable itself is reset to its default, but
+            # the key stays). Every ContainsKey() check above would then treat it as explicitly passed -
+            # e.g. a later row would get instance number 000, or skip the convention file's -Suffix/-Region.
+            # Dropping the keys that weren't on the command line lets each pipeline object rebind cleanly.
+            foreach ($Key in @($PSBoundParameters.Keys)) {
+                if ($Key -notin $CommandLineParameters) {
+                    $null = $PSBoundParameters.Remove($Key)
                 }
             }
         }

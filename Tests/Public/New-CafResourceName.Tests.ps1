@@ -194,6 +194,41 @@ Describe 'New-CafResourceName' {
                 Should -HaveCount 1 -Because 'a single trimmed result should be returned'
             $warning | Should -Not -BeNullOrEmpty
         }
+
+        It 'Does not leave a trailing separator where the trim lands' {
+            # 'x' * 23 + '-kv' trimmed to Key Vault's 24 characters would otherwise end in '-', which
+            # fails validation.
+            (New-CafResourceName -ResourceType 'Microsoft.KeyVault/vaults' -Prefix ('x' * 23) -WarningAction SilentlyContinue).Name |
+                Should -Be ('x' * 23)
+        }
+
+        It 'Does not double up the separator before the instance number when the trim lands on one' {
+            $Name = (New-CafResourceName -ResourceType 'Microsoft.Resources/resourceGroups' -Prefix ('a' * 85), 'bcd' -InstanceNumber 1 -WarningAction SilentlyContinue).Name
+            $Name | Should -Be (('a' * 85) + '-001')
+        }
+    }
+
+    Context 'Lowercase-only resource types' {
+
+        It 'Generates a name Test-CafResourceName accepts for <ResourceType>' -ForEach @(
+            @{ ResourceType = 'Microsoft.DataLakeStore/accounts' }
+            @{ ResourceType = 'Microsoft.Kusto/clusters' }
+            @{ ResourceType = 'Microsoft.PowerBIDedicated/capacities' }
+        ) {
+            $Name = (New-CafResourceName -ResourceType $ResourceType -Prefix 'Contoso' -WarningAction SilentlyContinue).Name
+            $Name | Should -BeExactly $Name.ToLower()
+            Test-CafResourceName -Name $Name -ResourceType $ResourceType -Quiet | Should -BeTrue
+        }
+
+        It 'Never returns a name that Test-CafResourceName rejects, for any resource type' {
+            foreach ($Type in (Get-CafResourceType)) {
+                $Result = New-CafResourceName -ResourceType $Type.ResourceType -Resource $Type.Resource -Prefix 'Contoso' -InstanceNumber 1 -WarningAction SilentlyContinue -ErrorAction SilentlyContinue
+                if ($Result) {
+                    Test-CafResourceName -Name $Result.Name -ResourceType $Type.ResourceType -Resource $Type.Resource -Quiet |
+                        Should -BeTrue -Because "'$($Result.Name)' was generated for $($Type.ResourceType) [$($Type.Resource)]"
+                }
+            }
+        }
     }
 
     Context 'Instance number' {
@@ -523,6 +558,36 @@ Describe 'New-CafResourceName' {
             $DirectResult = New-CafResourceName -ResourceType 'Microsoft.Storage/storageAccounts' -Prefix 'contoso' -RandomSuffixLength 4 -RandomSuffixSeed 42
             $Result.Name | Should -Be $DirectResult.Name
         }
+
+        It 'Does not carry a property bound from one piped object over to the next object that lacks it' {
+            $Items = @(
+                [pscustomobject]@{ Alias = 'kv'; Prefix = 'contoso'; Suffix = 'one'; Region = 'westus'; InstanceNumber = 5 }
+                [pscustomobject]@{ Alias = 'kv'; Prefix = 'contoso' }
+            )
+
+            $Results = $Items | New-CafResourceName
+            $Results[0].Name | Should -Be 'contoso-kv-one-wus-005'
+            $Results[1].Name | Should -Be 'contoso-kv'
+            $Results[1].InstanceNumber | Should -BeNullOrEmpty
+        }
+
+        It 'Does not carry the previous row''s region over to a row with an empty Region' {
+            $Results = 'Alias,Prefix,Region', 'kv,a,westus', 'kv,b,' | ConvertFrom-Csv | New-CafResourceName
+            $Results.Name | Should -Be 'a-kv-wus', 'b-kv'
+        }
+
+        It 'Falls back to the convention file for a piped object that lacks a property an earlier object had' {
+            $PipelineConventionPath = Join-Path $TestDrive 'pipeline-convention.json'
+            @{ Suffix = @('app'); Region = 'eastus' } | ConvertTo-Json | Set-Content -Path $PipelineConventionPath
+
+            $Items = @(
+                [pscustomobject]@{ Alias = 'kv'; Suffix = 'one'; Region = 'westus' }
+                [pscustomobject]@{ Alias = 'kv' }
+            )
+
+            ($Items | New-CafResourceName -ConventionPath $PipelineConventionPath).Name |
+                Should -Be 'kv-one-wus', 'kv-app-eus'
+        }
     }
 
     Context 'Naming convention profile' {
@@ -566,6 +631,14 @@ Describe 'New-CafResourceName' {
             Set-Content -Path $BadPath -Value 'not json'
             { New-CafResourceName -ResourceType 'Microsoft.Compute/virtualMachines' -ConventionPath $BadPath -ErrorAction Stop } |
                 Should -Throw
+        }
+
+        It 'Errors when the convention file has an InstanceNumberPadding of 0, rather than silently ignoring it' {
+            $ZeroPaddingPath = Join-Path $TestDrive 'zero-padding-convention.json'
+            @{ InstanceNumberPadding = 0 } | ConvertTo-Json | Set-Content -Path $ZeroPaddingPath
+
+            { New-CafResourceName -ResourceType 'Microsoft.Compute/virtualMachines' -ConventionPath $ZeroPaddingPath -InstanceNumber 1 -ErrorAction Stop } |
+                Should -Throw 'InstanceNumberPadding from the naming convention must be between 1 and 10, but was 0.'
         }
 
         It 'Errors when the convention file has an out-of-range InstanceNumberPadding' {

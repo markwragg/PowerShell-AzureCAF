@@ -1,5 +1,13 @@
 # Change Log
 
+## !Deploy
+
+* [Fix] `New-CafResourceName`/`Get-CafResourceName` no longer leak values between piped objects. A property bound from one object (e.g. `InstanceNumber`, `Suffix` or `Region`) was still treated as explicitly passed for a later object that lacked it - giving that object an instance number of `000`, or skipping the `-ConventionPath` file's default for it - and a row with an empty `Region` (e.g. from `Import-Csv`) inherited the previous row's region abbreviation.
+* [Fix] `New-CafResourceName`/`Get-CafResourceName` no longer leave a trailing separator where a too-long name is trimmed, which previously produced a doubled separator before the instance number/random suffix (e.g. `name--001`) or an error for resource types whose names can't end in one.
+* [Fix] Data Lake Store accounts, Azure Data Explorer clusters and Power BI Embedded capacities are now flagged as lowercase-only, so `New-CafResourceName`/`Get-CafResourceName` lowercase their names instead of returning a mixed-case name Azure (and `Test-CafResourceName`) rejects. The generated name is now also validated case-sensitively, the same way `Test-CafResourceName` does.
+* [Fix] An `InstanceNumberPadding` of `0` in a `-ConventionPath` file now errors like any other out-of-range value, rather than being silently ignored.
+* Resource type and region lookups are faster (roughly twice as fast when generating names for many piped objects).
+
 ## [0.9.0] - 2026-11-12
 
 * `Get-CafResourceType`/`New-CafResourceName`/`Get-CafResourceName`/`Test-CafResourceName` now accept a `-TerraformResourceType` parameter (alias `-Tf`) that identifies a resource type by its Terraform `azurerm_*` resource type (e.g. `-TerraformResourceType azurerm_storage_account`) instead of its ARM type, CAF alias or friendly name - resolved the same way as the existing identifiers, including tab completion and `-Resource` disambiguation. The `TerraformResourceType` field is usually a single string, but an array for the handful of resource types with more than one current real `azurerm` equivalent (e.g. `azurerm_linux_virtual_machine`/`azurerm_windows_virtual_machine` for a virtual machine, or the Linux/Windows/flex-consumption function app resources) - any one of them resolves the row; it's `$null` for types Terraform doesn't model distinctly. `Export-CafResourceType` and the objects returned by `New-CafResourceName`/`Test-CafResourceName` now include this field alongside `ResourceType`/`Resource`/`Slug`, joined with `; ` in the CSV/Markdown export when it's an array.
