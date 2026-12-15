@@ -576,6 +576,44 @@ Describe 'New-CafResourceName' {
             $Results.Name | Should -Be 'a-kv-wus', 'b-kv'
         }
 
+        It 'Accepts a piped Get-CafResourceType result whose TerraformResourceType is <Case>' -ForEach @(
+            @{ Case = '$null'; ResourceType = 'Microsoft.KeyVault/managedHSMs'; Expected = 'contoso-kvmhsm' }
+            @{ Case = 'several values'; ResourceType = 'Microsoft.Compute/virtualMachines'; Expected = 'contoso-vm' }
+            @{ Case = 'a single value'; ResourceType = 'Microsoft.KeyVault/vaults'; Expected = 'contoso-kv' }
+        ) {
+            $Result = Get-CafResourceType -ResourceType $ResourceType | New-CafResourceName -Prefix 'contoso' -WarningVariable Warn
+            $Result.Name | Should -Be $Expected
+            $Warn | Should -BeNullOrEmpty
+        }
+
+        It 'Accepts every Get-CafResourceType result without a parameter binding error' {
+            $null = Get-CafResourceType | New-CafResourceName -Prefix 'contoso' -ErrorVariable Err -ErrorAction SilentlyContinue -WarningAction SilentlyContinue
+            # A few resource types legitimately reject 'contoso-<slug>' (e.g. DNS zones need a dot).
+            $Err | Where-Object { $_.Exception -is [System.Management.Automation.ParameterBindingException] } | Should -BeNullOrEmpty
+            $Err | Where-Object { $_ -notmatch 'is not valid for' } | Should -BeNullOrEmpty
+        }
+
+        It 'Treats empty CSV cells as not given' {
+            $Results = 'ResourceType,Alias,Resource,TerraformResourceType,Prefix', ',kv,,,a', 'Microsoft.Compute/virtualMachines,,,,b', ',,,azurerm_storage_account,c' |
+                ConvertFrom-Csv | New-CafResourceName
+            $Results.Name | Should -Be 'a-kv', 'b-vm', 'cst'
+        }
+
+        It 'Round-trips an Export-CafResourceType CSV, whose TerraformResourceType values are joined with ''; ''' {
+            $CsvPath = Join-Path $TestDrive 'export.csv'
+            Get-CafResourceType -ResourceType 'Microsoft.Compute/virtualMachines' | Export-CafResourceType -Path $CsvPath
+            $Row = Import-Csv -Path $CsvPath
+            $Row.TerraformResourceType | Should -Match '; '
+
+            ($Row | Select-Object TerraformResourceType | New-CafResourceName -Prefix 'contoso').Name | Should -Be 'contoso-vm'
+        }
+
+        It 'Writes an error when a piped object identifies no resource type' {
+            $null = [pscustomobject]@{ TerraformResourceType = $null; Prefix = 'contoso' } |
+                New-CafResourceName -ErrorVariable Err -ErrorAction SilentlyContinue
+            $Err[0] | Should -Match 'Specify -ResourceType, -Alias, -Resource or -TerraformResourceType'
+        }
+
         It 'Falls back to the convention file for a piped object that lacks a property an earlier object had' {
             $PipelineConventionPath = Join-Path $TestDrive 'pipeline-convention.json'
             @{ Suffix = @('app'); Region = 'eastus' } | ConvertTo-Json | Set-Content -Path $PipelineConventionPath

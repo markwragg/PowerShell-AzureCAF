@@ -27,7 +27,9 @@ function Get-CafResourceName {
         fourth alternative to -ResourceType/-Alias/-Resource. A resource type with more than one
         current real azurerm equivalent (e.g. a virtual machine's Linux/Windows variants) resolves from
         either one; $null for resource types Terraform doesn't model distinctly. Use Get-CafResourceType
-        to check coverage.
+        to check coverage. Takes several values too, as when a Get-CafResourceType result is piped
+        in: an entry matches if any of them does. Empty values are ignored, and values joined by ';'
+        (as Export-CafResourceType writes them) are split.
     .PARAMETER Prefix
         One or more strings to prepend to the resource name, in order. Falls back to -ConventionPath's
         value if not specified.
@@ -155,25 +157,21 @@ function Get-CafResourceName {
     [CmdletBinding()]
     param(
         [Parameter(Position = 0, ValueFromPipelineByPropertyName)]
-        [ValidateNotNullOrEmpty()]
         [string]
         $ResourceType,
 
         [Parameter(ValueFromPipelineByPropertyName)]
         [Alias('Slug')]
-        [ValidateNotNullOrEmpty()]
         [string]
         $Alias,
 
         [Parameter(ValueFromPipelineByPropertyName)]
-        [ValidateNotNullOrEmpty()]
         [string]
         $Resource,
 
         [Parameter(ValueFromPipelineByPropertyName)]
         [Alias('Tf')]
-        [ValidateNotNullOrEmpty()]
-        [string]
+        [string[]]
         $TerraformResourceType,
 
         [Parameter(ValueFromPipelineByPropertyName)]
