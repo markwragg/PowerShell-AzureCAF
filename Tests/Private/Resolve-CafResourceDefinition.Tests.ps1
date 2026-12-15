@@ -99,6 +99,60 @@ Describe 'Resolve-CafResourceDefinition' {
             }
         }
 
+        Context 'Several or empty -TerraformResourceType values' {
+
+            It 'Resolves when every one of several values belongs to the same entry' {
+                InModuleScope AzureCAF {
+                    (Resolve-CafResourceDefinition -TerraformResourceType 'azurerm_linux_web_app', 'azurerm_windows_web_app').Resource | Should -Be 'Web app'
+                }
+            }
+
+            It 'Reports values that belong to different entries as ambiguous' {
+                InModuleScope AzureCAF {
+                    Resolve-CafResourceDefinition -TerraformResourceType 'azurerm_linux_web_app', 'azurerm_key_vault' -ErrorVariable Err -ErrorAction SilentlyContinue | Should -BeNullOrEmpty
+                    $Err[0] | Should -Match "'azurerm_linux_web_app', 'azurerm_key_vault' matches more than one resource type"
+                }
+            }
+
+            It 'Splits values joined with ''; ''' {
+                InModuleScope AzureCAF {
+                    (Resolve-CafResourceDefinition -TerraformResourceType 'azurerm_linux_function_app; azurerm_windows_function_app').Slug | Should -Be 'func'
+                }
+            }
+
+            It 'Narrows a -ResourceType match with several values' {
+                InModuleScope AzureCAF {
+                    (Resolve-CafResourceDefinition -ResourceType 'Microsoft.Web/sites' -TerraformResourceType 'azurerm_linux_function_app', 'azurerm_windows_function_app').Slug | Should -Be 'func'
+                }
+            }
+
+            It 'Ignores <Case> alongside another identifier' -ForEach @(
+                @{ Case = '$null'; Value = $null }
+                @{ Case = 'an empty string'; Value = '' }
+                @{ Case = 'an empty array'; Value = @() }
+            ) {
+                InModuleScope AzureCAF -Parameters @{ Value = $Value } {
+                    (Resolve-CafResourceDefinition -ResourceType 'Microsoft.KeyVault/managedHSMs' -TerraformResourceType $Value).Slug | Should -Be 'kvmhsm'
+                }
+            }
+
+            It 'Writes an error when no identifier is given' {
+                InModuleScope AzureCAF {
+                    Resolve-CafResourceDefinition -TerraformResourceType '' -ErrorVariable Err -ErrorAction SilentlyContinue | Should -BeNullOrEmpty
+                    $Err[0] | Should -Match 'Specify -ResourceType, -Alias, -Resource or -TerraformResourceType'
+                }
+            }
+
+            It 'Warns only about the value that matched partially' {
+                InModuleScope AzureCAF {
+                    $null = Resolve-CafResourceDefinition -TerraformResourceType 'azurerm_linux_web_app', 'windows_web_app' -WarningVariable Warn -WarningAction SilentlyContinue
+                    $Warn | Should -HaveCount 1
+                    $Warn[0] | Should -Match "-TerraformResourceType 'windows_web_app'"
+                    $Warn[0] | Should -Not -Match "'azurerm_linux_web_app' \("
+                }
+            }
+        }
+
         Context 'Partial match warnings' {
 
             It 'Warns with the full value when <Name> only matches partially' -ForEach @(

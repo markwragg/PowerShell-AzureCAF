@@ -31,7 +31,9 @@ function Test-CafResourceName {
         a fourth alternative to -ResourceType/-Alias/-Resource. A resource type with more than one
         current real azurerm equivalent (e.g. a virtual machine's Linux/Windows variants) resolves from
         either one; $null for resource types Terraform doesn't model distinctly. Use Get-CafResourceType
-        to check coverage.
+        to check coverage. Takes several values too, as when a Get-CafResourceType result is piped
+        in: an entry matches if any of them does. Empty values are ignored, and values joined by ';'
+        (as Export-CafResourceType writes them) are split.
     .PARAMETER Quiet
         Return only an overall $true/$false instead of the full breakdown object.
     .EXAMPLE
@@ -74,25 +76,21 @@ function Test-CafResourceName {
         $Name,
 
         [Parameter(Position = 1, ValueFromPipelineByPropertyName)]
-        [ValidateNotNullOrEmpty()]
         [string]
         $ResourceType,
 
         [Parameter(ValueFromPipelineByPropertyName)]
         [Alias('Slug')]
-        [ValidateNotNullOrEmpty()]
         [string]
         $Alias,
 
         [Parameter(ValueFromPipelineByPropertyName)]
-        [ValidateNotNullOrEmpty()]
         [string]
         $Resource,
 
         [Parameter(ValueFromPipelineByPropertyName)]
         [Alias('Tf')]
-        [ValidateNotNullOrEmpty()]
-        [string]
+        [string[]]
         $TerraformResourceType,
 
         [switch]
@@ -100,11 +98,6 @@ function Test-CafResourceName {
     )
 
     process {
-        if (-not $ResourceType -and -not $Alias -and -not $Resource -and -not $TerraformResourceType) {
-            Write-Error 'Specify -ResourceType, -Alias, -Resource or -TerraformResourceType to identify the resource type.'
-            return
-        }
-
         $definition = Resolve-CafResourceDefinition -ResourceType $ResourceType -Alias $Alias -Resource $Resource -TerraformResourceType $TerraformResourceType
 
         if (-not $definition) {
