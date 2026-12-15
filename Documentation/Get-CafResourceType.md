@@ -99,6 +99,9 @@ Accept wildcard characters: False
 The CAF abbreviation to search for, e.g.
 'vm'.
 Matches as a substring, and also accepts -Slug.
+If no current abbreviation matches, an exact match on an abbreviation the resource type used in
+an earlier release (e.g.
+'opic', now 'lac') still finds it, with a warning.
 
 ```yaml
 Type: String

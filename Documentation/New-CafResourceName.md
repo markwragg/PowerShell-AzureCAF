@@ -42,13 +42,16 @@ ResourceType, Resource, Slug, TerraformResourceType, InstanceNumber and RandomSu
 
 ### EXAMPLE 2
 ```
-New-CafResourceName -ResourceType KeyVault -Prefix contoso
+New-CafResourceName -ResourceType KeyVault/vaults -Prefix contoso
 ```
 
--ResourceType matches as a substring, so this is equivalent to specifying the full
-'Microsoft.KeyVault/vaults' ARM type.
-If a substring matches more than one resource type,
-narrow it down with a longer -ResourceType value and/or -Resource.
+-ResourceType also matches as a substring, so this resolves to the full
+'Microsoft.KeyVault/vaults' ARM type, with a warning naming it.
+Use the full value in scripts:
+a partial value can become ambiguous when a later release adds resource types ('KeyVault' on
+its own already matches both 'Microsoft.KeyVault/vaults' and 'Microsoft.KeyVault/managedHSMs').
+If a partial value matches more than one resource type, narrow it down with a longer
+-ResourceType value and/or -Resource.
 
 ### EXAMPLE 3
 ```
@@ -175,8 +178,9 @@ iteration) each one came from.
 ### -ResourceType
 The ARM resource type to generate a name for, e.g.
 'Microsoft.Compute/virtualMachines'.
-Matches
-as a substring; use -Resource to disambiguate if needed.
+Also
+matches as a substring, with a warning naming the full value to use in scripts; use -Resource
+to disambiguate if needed.
 Tab-completable, and takes precedence
 over -Alias/-Resource if more than one is specified.
 

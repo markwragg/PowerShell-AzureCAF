@@ -62,7 +62,11 @@ The ARM region name (e.g.
 search for.
 The name/display name match as a substring; the slug matches exactly only, since
 partial matching on it would mostly just be ambiguous.
-If omitted, every region is returned.
+A slug a region used in an earlier
+release (e.g.
+'esc' for Spain Central, now 'spc') still matches exactly, with a warning.
+If
+omitted, every region is returned.
 
 ```yaml
 Type: String

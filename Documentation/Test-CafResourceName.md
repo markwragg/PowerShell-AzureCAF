@@ -95,7 +95,7 @@ Accept wildcard characters: False
 ### -ResourceType
 The ARM resource type to test the name against, e.g.
 'Microsoft.Compute/virtualMachines'.
-Matches as a substring; takes precedence over -Alias/-Resource if more than one is specified.
+Also matches as a substring, with a warning naming the full value; takes precedence over -Alias/-Resource if more than one is specified.
 
 ```yaml
 Type: String
