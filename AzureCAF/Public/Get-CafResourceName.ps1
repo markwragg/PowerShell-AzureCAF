@@ -232,28 +232,48 @@ function Get-CafResourceName {
     )
 
     begin {
-        # Every parameter above exists only to be bound and forwarded to New-CafResourceName via the
-        # proxy-command plumbing below (for CmdletBinding/tab-completion/help purposes), never read
-        # directly here - this satisfies PSScriptAnalyzer's PSReviewUnusedParameter rule.
+        # Every parameter above exists only to be bound and forwarded to New-CafResourceName below (for
+        # CmdletBinding/tab-completion/help purposes), never read directly here - this satisfies
+        # PSScriptAnalyzer's PSReviewUnusedParameter rule.
         $null = $ResourceType, $Alias, $Resource, $TerraformResourceType, $Prefix, $Suffix, $Region, $Separator, $Casing, $InstanceNumber,
         $InstanceNumberPadding, $Count, $RandomSuffixLength, $RandomSuffixSeed, $ConventionPath, $NoClean
 
-        # A hand-rolled `New-CafResourceName @PSBoundParameters` here would be unsafe: $PSBoundParameters
-        # keeps stale values from a previous pipeline object once a later object lacks that property (a
-        # known PowerShell quirk), which would leak e.g. one row's -Suffix into the next row's call. The
-        # proxy-command pattern below instead feeds each pipeline object into New-CafResourceName's own
-        # pipeline binding, which rebinds correctly per object.
-        $WrappedCommand = $ExecutionContext.InvokeCommand.GetCommand('New-CafResourceName', [System.Management.Automation.CommandTypes]::Function)
-        $ScriptCmd = { & $WrappedCommand @PSBoundParameters | ForEach-Object Name }
-        $SteppablePipeline = $ScriptCmd.GetSteppablePipeline($MyInvocation.CommandOrigin)
-        $SteppablePipeline.Begin($PSCmdlet)
+        # Only what was passed on the command line is bound at this point - pipeline input binds later,
+        # per object - so this is the baseline the process block's finally resets $PSBoundParameters to.
+        $CommandLineParameters = @($PSBoundParameters.Keys)
+
+        # This command handles these common parameters itself - everything New-CafResourceName writes
+        # passes through it. Forwarding them too would make New-CafResourceName reset the same variables
+        # with lists the caller never sees, and -OutVariable would collect its result objects instead of
+        # the name strings returned here.
+        $NotForwarded = 'ErrorVariable', 'WarningVariable', 'InformationVariable', 'OutVariable', 'OutBuffer', 'PipelineVariable'
     }
 
     process {
-        $SteppablePipeline.Process($_)
-    }
+        # A direct call per object rather than a steppable pipeline: errors and warnings written by the
+        # first command of a steppable pipeline that has a second one (needed to pick out .Name) skip
+        # this command's -ErrorVariable/-WarningVariable.
+        try {
+            $Parameters = @{}
+            foreach ($key in $PSBoundParameters.Keys) {
+                if ($key -notin $NotForwarded) {
+                    $Parameters[$key] = $PSBoundParameters[$key]
+                }
+            }
 
-    end {
-        $SteppablePipeline.End()
+            foreach ($result in New-CafResourceName @Parameters) {
+                $result.Name
+            }
+        }
+        finally {
+            # PowerShell keeps a parameter in $PSBoundParameters once a pipeline object binds it, even
+            # after a later object lacks that property, which would leak e.g. one row's -Suffix into the
+            # next row's call. Drop everything not passed on the command line before the next object.
+            foreach ($key in @($PSBoundParameters.Keys)) {
+                if ($key -notin $CommandLineParameters) {
+                    [void]$PSBoundParameters.Remove($key)
+                }
+            }
+        }
     }
 }

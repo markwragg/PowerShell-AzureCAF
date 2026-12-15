@@ -78,5 +78,44 @@ Describe 'Get-CafResourceName' {
             Get-CafResourceName -TerraformResourceType 'azurerm_storage_account' -Prefix 'contoso' |
                 Should -Be (New-CafResourceName -TerraformResourceType 'azurerm_storage_account' -Prefix 'contoso').Name
         }
+
+        It 'Does not carry a property bound from one piped object over to the next object that lacks it' {
+            $Results = 'Alias,Prefix,Suffix,Region', 'kv,a,one,westus', 'kv,b,,' | ConvertFrom-Csv | Get-CafResourceName
+            $Results | Should -Be @('a-kv-one-wus', 'b-kv')
+        }
+    }
+
+    Context 'Common parameters' {
+
+        It 'Collects a non-terminating error from New-CafResourceName in -ErrorVariable' {
+            # 'contoso-dnsz' isn't a valid DNS zone name (it needs a dot).
+            $null = Get-CafResourceName -Alias 'dnsz' -Prefix 'contoso' -ErrorVariable Err -ErrorAction SilentlyContinue
+            $Err | Should -HaveCount 1
+            $Err[0] | Should -Match "The generated name 'contoso-dnsz' is not valid"
+        }
+
+        It 'Collects one error per failing piped object in -ErrorVariable and carries on' {
+            $Results = 'Alias,Prefix', 'kv,a', 'dnsz,b', 'vm,c' | ConvertFrom-Csv |
+                Get-CafResourceName -ErrorVariable Err -ErrorAction SilentlyContinue
+            $Results | Should -Be @('a-kv', 'c-vm')
+            $Err | Should -HaveCount 1
+        }
+
+        It 'Collects warnings from New-CafResourceName in -WarningVariable' {
+            $null = Get-CafResourceName -Alias 'st' -Prefix 'CONTOSO' -WarningVariable Warn -WarningAction SilentlyContinue
+            $Warn | Should -Not -BeNullOrEmpty
+            $Warn[0] | Should -Match 'lower case'
+        }
+
+        It 'Collects the name strings, not result objects, in -OutVariable' {
+            $null = Get-CafResourceName -Alias 'kv' -Prefix 'contoso' -OutVariable Out
+            $Out | Should -HaveCount 1
+            $Out[0] | Should -BeOfType [string]
+            $Out[0] | Should -Be 'contoso-kv'
+        }
+
+        It 'Throws a non-terminating error from New-CafResourceName with -ErrorAction Stop' {
+            { Get-CafResourceName -Alias 'dnsz' -Prefix 'contoso' -ErrorAction Stop } | Should -Throw "*is not valid*"
+        }
     }
 }
