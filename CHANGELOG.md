@@ -1,6 +1,6 @@
 # Change Log
 
-## Unreleased
+## !Deploy 0.10.0
 
 * [Breaking] 0.9.1 changed the CAF abbreviation for a Log Analytics dedicated cluster (`Microsoft.OperationalInsights/clusters`) from `opic` to `lac`, without a changelog entry, so names generated for it changed (e.g. `contoso-opic` became `contoso-lac`) and `-Alias opic` stopped working. `opic` was never an official abbreviation - the module coined it when Microsoft's [CAF resource abbreviations guide](https://learn.microsoft.com/en-us/azure/cloud-adoption-framework/ready/azure-best-practices/resource-abbreviations) had no entry for this resource type, and Microsoft has since published `lac`. `-Alias opic` works again from this release (see below). Log Analytics cluster names must be at least 4 characters, so a name made of just the 3-character `lac` slug (no `-Prefix`/`-Suffix`/`-Region`) fails validation, where `opic` on its own passed.
 * [Breaking] The abbreviation for Spain Central (`spaincentral`) is now `spc`, Microsoft's geo-code for it, instead of `esc`, so names generated with `-Region spaincentral` change (e.g. `contoso-vm-esc` becomes `contoso-vm-spc`). `-Region esc` still works: it resolves to Spain Central with a warning naming `spc` (see below).
