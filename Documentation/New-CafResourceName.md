@@ -8,7 +8,7 @@ returning the full result as an object.
 
 ```
 New-CafResourceName [[-ResourceType] <String>] [-Alias <String>] [-Resource <String>]
- [-TerraformResourceType <String>] [-Prefix <String[]>] [-Suffix <String[]>] [-Region <String>]
+ [-TerraformResourceType <String[]>] [-Prefix <String[]>] [-Suffix <String[]>] [-Region <String>]
  [-Separator <String>] [-Casing <String>] [-InstanceNumber <Int32>] [-InstanceNumberPadding <Int32>]
  [-Count <Int32>] [-RandomSuffixLength <Int32>] [-RandomSuffixSeed <Int32>] [-ConventionPath <String>]
  [-NoClean] [-ProgressAction <ActionPreference>] [<CommonParameters>]
@@ -243,9 +243,13 @@ a virtual machine's Linux/Windows variants) resolves from
 either one; $null for resource types Terraform doesn't model distinctly.
 Use Get-CafResourceType
 to check coverage.
+Takes several values too, as when a Get-CafResourceType result is piped
+in: an entry matches if any of them does.
+Empty values are ignored, and values joined by ';'
+(as Export-CafResourceType writes them) are split.
 
 ```yaml
-Type: String
+Type: String[]
 Parameter Sets: (All)
 Aliases: Tf
 
