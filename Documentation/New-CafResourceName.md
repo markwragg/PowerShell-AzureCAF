@@ -30,6 +30,13 @@ Use Get-CafResourceType to discover the
 accepted ResourceType/Resource values, and -Verbose to see the length-budget reasoning behind a
 result.
 
+A few resource types have names that something other than a naming convention dictates: DNS
+zones (public and private), whose name is the domain, and Log Analytics solutions, which Azure
+names SolutionType(WorkspaceName).
+For these, no name is generated: an error explains why, and
+Get-CafResourceType shows the same reason in its NoConventionReason property.
+Test-CafResourceName still checks names for them.
+
 ## EXAMPLES
 
 ### EXAMPLE 1

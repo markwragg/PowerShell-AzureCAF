@@ -17,6 +17,12 @@ builds a name against.
 A local, offline lookup against static data - not a replacement for
 Get-AzResourceProvider, which reports live resource provider availability from Azure.
 
+NoConventionReason is set for the few resource types whose name something other than a naming
+convention dictates (e.g.
+a DNS zone's name is its domain), and explains why
+New-CafResourceName/Get-CafResourceName don't generate names for them.
+It's empty for the rest.
+
 ## EXAMPLES
 
 ### EXAMPLE 1

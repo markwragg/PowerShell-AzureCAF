@@ -23,6 +23,9 @@ Use New-CafResourceName directly
 instead if you need to trace which input produced which name, e.g.
 when batch-generating.
 
+Names aren't generated for resource types whose name something else dictates, such as DNS
+zones; see New-CafResourceName's help.
+
 ## EXAMPLES
 
 ### EXAMPLE 1
