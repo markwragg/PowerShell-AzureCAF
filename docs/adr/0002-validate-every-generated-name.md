@@ -4,8 +4,6 @@
 - **Date:** 2024-08-31
 - **Recorded:** 2026-12-15, retrospectively
 
-> **Reconstructed.** The context and reasons below are inferred from the code, comments and git history, not written down when the decision was made. Correct anything that doesn't match why it was actually decided.
-
 ## Context
 
 A name built from a prefix, abbreviation, suffix, region and instance number can still break Azure's rules for that resource type: too long, a character the type doesn't allow, uppercase where only lowercase is accepted, or a required format (a DNS zone needs a dot). Azure only reports this at deployment time, often well after the name was chosen and written into templates or scripts.

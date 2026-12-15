@@ -4,8 +4,6 @@
 - **Date:** 2026-10-31 (command renamed 2026-11-01)
 - **Recorded:** 2026-12-15, retrospectively
 
-> **Reconstructed.** The context and reasons below are inferred from the code, comments and git history, not written down when the decision was made. Correct anything that doesn't match why it was actually decided.
-
 ## Context
 
 Most of a team's names share the same segments: an organisation or workload prefix, an environment suffix, a region, a separator, casing and instance number padding. Repeating them on every call is tedious and lets people drift from the agreed convention. PowerShell's own `$PSDefaultParameterValues` can set defaults, but only per session, per user, and not in a form that's easy to review or share.

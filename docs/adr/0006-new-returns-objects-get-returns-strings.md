@@ -4,8 +4,6 @@
 - **Date:** 2026-11-02
 - **Recorded:** 2026-12-15, retrospectively
 
-> **Reconstructed.** The context and reasons below are inferred from the code, comments and git history, not written down when the decision was made. Correct anything that doesn't match why it was actually decided.
-
 ## Context
 
 Most of the time a caller wants just the name, as a string to drop into a template or another command. When generating names in bulk, though, for example piping a CSV of resources through, the caller needs to know which input produced which name: the resolved resource type, abbreviation, instance number and random suffix.

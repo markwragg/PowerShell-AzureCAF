@@ -4,8 +4,6 @@
 - **Date:** 2024-08-31 (refined 2026-10-31)
 - **Recorded:** 2026-12-15, retrospectively
 
-> **Reconstructed.** The context and reasons below are inferred from the code, comments and git history, not written down when the decision was made. Correct anything that doesn't match why it was actually decided.
-
 ## Context
 
 Generating a CAF-style name needs two kinds of data: the abbreviation for each resource type (and later each region), and the naming rules Azure enforces (length, allowed characters, casing, scope). Azure doesn't offer one authoritative API for either. Microsoft publishes the abbreviations as a documentation page, and the naming rules are spread across per-service documentation, much of it incomplete. The [aztfmod/terraform-provider-azurecaf](https://github.com/aztfmod/terraform-provider-azurecaf) project had already collected and tested the naming rules as regular expressions in a `resourceDefinition.json` file.

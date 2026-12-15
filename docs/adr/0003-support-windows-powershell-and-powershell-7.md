@@ -4,8 +4,6 @@
 - **Date:** 2026-10-31 (manifest corrected 2026-12-15)
 - **Recorded:** 2026-12-15, retrospectively
 
-> **Reconstructed.** The context and reasons below are inferred from the code, comments and git history, not written down when the decision was made. Correct anything that doesn't match why it was actually decided.
-
 ## Context
 
 People who name Azure resources run PowerShell in many places: Windows PowerShell 5.1, which is still the default shell on Windows and Windows Server, PowerShell 7 on Windows, Linux and macOS, Azure Cloud Shell, and CI agents. A naming module is most useful if a whole team can rely on it wherever their scripts run.

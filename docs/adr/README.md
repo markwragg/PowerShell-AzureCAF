@@ -2,7 +2,7 @@
 
 Each record explains one significant decision about the AzureCAF module: the situation, what was decided and why, and what follows from it. They're numbered in the order the decisions were made.
 
-ADRs 1 to 12 were written on 2026-12-15, after the fact. Records marked **Reconstructed** describe decisions made before then whose reasons weren't written down: their context comes from the code, comments and git history, so check them before relying on the reasoning.
+ADRs 1 to 12 were written on 2026-12-15, after the fact.
 
 | # | Decision | Date |
 |---|----------|------|
