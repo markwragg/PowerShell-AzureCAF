@@ -320,8 +320,11 @@
   {
     "Region": "spaincentral",
     "DisplayName": "Spain Central",
-    "Slug": "esc",
-    "PairedRegion": null
+    "Slug": "spc",
+    "PairedRegion": null,
+    "PreviousSlugs": [
+      "esc"
+    ]
   },
   {
     "Region": "swedencentral",

@@ -20,6 +20,8 @@ Describe 'Resolve-CafRegion' {
                     [pscustomobject]@{ Region = 'canadaeast'; DisplayName = 'Canada East'; Slug = 'cne' }
                     [pscustomobject]@{ Region = 'australiaeast'; DisplayName = 'Australia East'; Slug = 'ae' }
                     [pscustomobject]@{ Region = 'contosoxyz'; DisplayName = 'Fabrikam Display Only'; Slug = 'fdo' }
+                    [pscustomobject]@{ Region = 'spaincentral'; DisplayName = 'Spain Central'; Slug = 'spc'; PreviousSlugs = @('esc') }
+                    [pscustomobject]@{ Region = 'reassigned'; DisplayName = 'Reassigned'; Slug = 'new'; PreviousSlugs = @('weu', 'westeu') }
                 )
             }
         }
@@ -39,6 +41,41 @@ Describe 'Resolve-CafRegion' {
             # 'ae' is also a substring of 'canadaeast', but is Australia East's exact slug.
             InModuleScope AzureCAF {
                 (Resolve-CafRegion -Region 'ae').Region | Should -Be 'australiaeast'
+            }
+        }
+
+        It 'Resolves a previous slug (<Value>) exactly, with a warning naming the current slug' -ForEach @(
+            @{ Value = 'esc' }
+            @{ Value = 'ESC' }
+        ) {
+            InModuleScope AzureCAF -Parameters @{ Value = $Value } {
+                $Result = Resolve-CafRegion -Region $Value -WarningVariable Warn -WarningAction SilentlyContinue
+                $Result.Region | Should -Be 'spaincentral'
+                $Result.Slug | Should -Be 'spc'
+                $Warn[0] | Should -Match "is a previous abbreviation for spaincentral \[Spain Central\], which now uses 'spc'"
+            }
+        }
+
+        It 'Prefers a current slug over the same value in another region''s PreviousSlugs' {
+            InModuleScope AzureCAF {
+                $Result = Resolve-CafRegion -Region 'weu' -WarningVariable Warn -WarningAction SilentlyContinue
+                $Result.Region | Should -Be 'westeurope'
+                $Warn | Should -BeNullOrEmpty
+            }
+        }
+
+        It 'Prefers a previous slug over a substring match on an ARM region name' {
+            # 'westeu' is a substring of 'westeurope', but an exact previous slug of 'reassigned'.
+            InModuleScope AzureCAF {
+                (Resolve-CafRegion -Region 'westeu' -WarningAction SilentlyContinue).Region | Should -Be 'reassigned'
+            }
+        }
+
+        It 'Does not substring match on a previous slug' {
+            InModuleScope AzureCAF {
+                Resolve-CafRegion -Region 'es' -ErrorAction SilentlyContinue -WarningVariable Warn -WarningAction SilentlyContinue |
+                    ForEach-Object Region | Should -Not -Be 'spaincentral'
+                $Warn | Should -BeNullOrEmpty
             }
         }
 
@@ -90,9 +127,24 @@ Describe 'Resolve-CafRegion' {
             @{ Value = 'uksouth'; Expected = 'uksouth' }
             @{ Value = 'East US 2'; Expected = 'eastus2' }
             @{ Value = 'ae'; Expected = 'australiaeast' }
+            @{ Value = 'spc'; Expected = 'spaincentral' }
+            @{ Value = 'esc'; Expected = 'spaincentral' }
         ) {
             InModuleScope AzureCAF -Parameters @{ Value = $Value; Expected = $Expected } {
-                (Resolve-CafRegion -Region $Value).Region | Should -Be $Expected
+                (Resolve-CafRegion -Region $Value -WarningAction SilentlyContinue).Region | Should -Be $Expected
+            }
+        }
+
+        It 'Generates names with the current slug when given a previous one' {
+            Get-CafResourceName -ResourceType 'Microsoft.Compute/virtualMachines' -Prefix 'contoso' -Region 'esc' -WarningAction SilentlyContinue |
+                Should -Match 'spc'
+        }
+
+        It 'Has no previous slug that is also a current slug' {
+            InModuleScope AzureCAF {
+                $Definitions = Get-CafRegionDefinition
+                $Previous = $Definitions | Where-Object PreviousSlugs | ForEach-Object { $_.PreviousSlugs }
+                $Previous | Where-Object { $_ -in $Definitions.Slug } | Should -BeNullOrEmpty
             }
         }
     }

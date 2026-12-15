@@ -14,7 +14,9 @@ function Get-CafRegion {
     .PARAMETER Region
         The ARM region name (e.g. 'eastus'), display name (e.g. 'East US') or CAF slug (e.g. 'eus') to
         search for. The name/display name match as a substring; the slug matches exactly only, since
-        partial matching on it would mostly just be ambiguous. If omitted, every region is returned.
+        partial matching on it would mostly just be ambiguous. A slug a region used in an earlier
+        release (e.g. 'esc' for Spain Central, now 'spc') still matches exactly, with a warning. If
+        omitted, every region is returned.
     .EXAMPLE
         Get-CafRegion -Region eastus
 
@@ -46,6 +48,10 @@ function Get-CafRegion {
 
     if ($Region) {
         $definitions = @($AllDefinitions.Where({ $_.Slug -eq $Region }))
+
+        if ($definitions.Count -eq 0) {
+            $definitions = @(Select-CafRegionPreviousSlugMatch -InputObject $AllDefinitions -Value $Region)
+        }
 
         if ($definitions.Count -eq 0) {
             $definitions = Select-CafMatch -InputObject $AllDefinitions -Property Region -Value $Region

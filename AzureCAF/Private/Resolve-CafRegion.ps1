@@ -12,6 +12,10 @@ function Resolve-CafRegion {
         is also a substring of several other regions' ARM names (e.g. 'canadaeast', 'israelcentral'), so
         falling through to a substring search would make it ambiguous instead of resolving it.
 
+        If none of those match exactly, a region's PreviousSlugs (abbreviations it used in an earlier
+        release, e.g. 'esc' for Spain Central, now 'spc') are checked next, again exactly only, with a
+        warning naming the current slug.
+
         Only once no exact match exists does it fall back to a substring ('contains') search, same as
         -ResourceType/-Resource elsewhere in the module - against the ARM region name first, then the
         display name. The slug isn't included in that substring fallback: it's short enough that partial
@@ -37,6 +41,10 @@ function Resolve-CafRegion {
     $definitions = @(Get-CafRegionDefinition)
 
     $candidates = @($definitions.Where({ $_.Region -eq $Region -or $_.DisplayName -eq $Region -or $_.Slug -eq $Region }))
+
+    if ($candidates.Count -eq 0) {
+        $candidates = @(Select-CafRegionPreviousSlugMatch -InputObject $definitions -Value $Region)
+    }
 
     if ($candidates.Count -eq 0) {
         $candidates = Select-CafMatch -InputObject $definitions -Property Region -Value $Region

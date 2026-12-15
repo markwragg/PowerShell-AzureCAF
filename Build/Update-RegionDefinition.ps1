@@ -255,6 +255,10 @@ $existingSlugs = [System.Collections.Generic.HashSet[string]]::new([System.Strin
 foreach ($e in $existing) {
     $existingByRegion[$e.Region] = $e
     [void]$existingSlugs.Add($e.Slug)
+    # A retired slug still resolves via PreviousSlugs, so it can't be handed to a new region.
+    foreach ($previousSlug in @($e.PreviousSlugs | Where-Object { $_ })) {
+        [void]$existingSlugs.Add($previousSlug)
+    }
 }
 
 $newWithSlug = [System.Collections.Generic.List[object]]::new()
@@ -389,7 +393,7 @@ $reportLines.Add('')
 
 $reportLines.Add("== Slug differs from the upstream abbreviation - breaking change, review only, never auto-applied ($($slugDiffers.Count)) ==")
 foreach ($s in $slugDiffers) {
-    $reportLines.Add("  $($s.Region): '$($s.Current)', upstream $($s.Upstream)")
+    $reportLines.Add("  $($s.Region): '$($s.Current)', upstream $($s.Upstream) (if applied, add '$($s.Current)' to the entry's PreviousSlugs so -Region '$($s.Current)' keeps working)")
 }
 $reportLines.Add('')
 
