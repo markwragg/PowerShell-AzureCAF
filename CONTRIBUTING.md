@@ -10,6 +10,7 @@ Contributions to this module are welcomed. Please consider the following guidanc
   - Be consistent with the existing code layout style (this is Stroustrup and its the default behaviour of the code auto-formatter for PowerShell in VSCode which I encourage you to use).
   - Function names should follow the Verb-Noun structure (even Private functions).
 - Where possible please create a Pester test to cover any code changes you make and/or modify existing tests.
+- If your change makes a significant design decision, add an architecture decision record to [docs/adr](docs/adr/README.md) in the same pull request.
 - Please ensure you update the comment-based help text for any new parameters you add as well as add new examples where it may be useful.
 
 ## Deployment
