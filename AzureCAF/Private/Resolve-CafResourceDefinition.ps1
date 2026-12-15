@@ -61,7 +61,7 @@ function Resolve-CafResourceDefinition {
     }
     elseif ($Alias) {
         $identifier = "alias '$Alias'"
-        $candidates = Select-CafMatch -InputObject @(Get-CafResourceDefinition) -Property Slug -Value $Alias
+        $candidates = Select-CafSlugMatch -InputObject @(Get-CafResourceDefinition) -Value $Alias
     }
     elseif ($TerraformResourceType) {
         $identifier = "terraform resource type '$TerraformResourceType'"
@@ -79,7 +79,7 @@ function Resolve-CafResourceDefinition {
 
     if ($Alias -and $ResourceType) {
         $allCandidates = $candidates
-        $candidates = Select-CafMatch -InputObject $candidates -Property Slug -Value $Alias
+        $candidates = Select-CafSlugMatch -InputObject $candidates -Value $Alias
 
         if ($candidates.Count -eq 0) {
             $options = ($allCandidates | ForEach-Object { "$($_.ResourceType) [$($_.Resource)]" }) -join "', '"

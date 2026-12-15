@@ -276,6 +276,12 @@
     "PairedRegion": null
   },
   {
+    "Region": "saudiarabiaeast",
+    "DisplayName": "Saudi Arabia East",
+    "Slug": "sae",
+    "PairedRegion": null
+  },
+  {
     "Region": "southafricanorth",
     "DisplayName": "South Africa North",
     "Slug": "san",

@@ -15,7 +15,7 @@ RootModule = 'AzureCAF.psm1'
 ModuleVersion = '0.9.1'
 
 # Supported PSEditions
-# CompatiblePSEditions = @()
+CompatiblePSEditions = @('Desktop', 'Core')
 
 # ID used to uniquely identify this module
 GUID = '48960c28-23d5-498e-9f79-dd1a31df503d'
@@ -33,7 +33,7 @@ Copyright = '(c) 2026 Mark Wragg. All rights reserved.'
 Description = 'A PowerShell module for generating Azure Resource names per the Cloud Adoption Framework naming recommendations'
 
 # Minimum version of the Windows PowerShell engine required by this module
-PowerShellVersion = '5.0'
+PowerShellVersion = '5.1'
 
 # Name of the Windows PowerShell host required by this module
 # PowerShellHostName = ''
@@ -75,7 +75,7 @@ FunctionsToExport = @('Export-CafResourceType','Get-CafRegion','Get-CafResourceN
 CmdletsToExport = @()
 
 # Variables to export from this module
-VariablesToExport = '*'
+VariablesToExport = @()
 
 # Aliases to export from this module, for best performance, do not use wildcards and do not delete the entry, use an empty array if there are no aliases to export.
 AliasesToExport = @()
@@ -104,7 +104,7 @@ PrivateData = @{
         ProjectUri = 'https://github.com/markwragg/PowerShell-AzureCAF'
 
         # A URL to an icon representing this module.
-        IconUri = 'https://raw.githubusercontent.com/markwragg/PowerShell-AzureCAF/master/azurecaf-logo.png'
+        IconUri = 'https://raw.githubusercontent.com/markwragg/PowerShell-AzureCAF/main/azurecaf-logo.png'
 
         # ReleaseNotes of this module
         ReleaseNotes = 'https://github.com/markwragg/PowerShell-AzureCAF/blob/main/CHANGELOG.md'

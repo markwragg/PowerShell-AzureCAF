@@ -16,6 +16,8 @@ function Get-CafResourceType {
         to disambiguate ARM resource types that cover more than one kind of resource.
     .PARAMETER Alias
         The CAF abbreviation to search for, e.g. 'vm'. Matches as a substring, and also accepts -Slug.
+        If no current abbreviation matches, an exact match on an abbreviation the resource type used in
+        an earlier release (e.g. 'opic', now 'lac') still finds it, with a warning.
     .PARAMETER TerraformResourceType
         The Terraform azurerm resource type to search for, e.g. 'azurerm_storage_account'. Matches as a
         substring against any value on a resource type's TerraformResourceType property - which is
@@ -75,7 +77,7 @@ function Get-CafResourceType {
     }
 
     if ($Alias) {
-        $definitions = Select-CafMatch -InputObject $definitions -Property Slug -Value $Alias
+        $definitions = Select-CafSlugMatch -InputObject $definitions -Value $Alias
     }
 
     if ($TerraformResourceType) {

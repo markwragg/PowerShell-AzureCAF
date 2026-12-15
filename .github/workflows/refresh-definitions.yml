@@ -1,0 +1,76 @@
+name: Refresh definitions
+
+# Periodically re-checks resourceDefinition.json and regionDefinition.json against their upstream
+# sources, applies the mechanical subset of changes (see Build/Update-*Definition.ps1 -AutoApply) and
+# opens - or updates - a pull request for review. Anything that needs human judgement is listed in
+# the drift reports, which go into the PR body and the run's job summary.
+
+on:
+  schedule:
+    - cron: '0 6 * * 1' # Mondays 06:00 UTC
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pull-requests: write
+
+concurrency:
+  group: refresh-definitions
+  cancel-in-progress: false
+
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Refresh resource definitions
+        shell: pwsh
+        run: ./Build/Update-ResourceDefinition.ps1 -AutoApply -ReportPath ./resource-drift-report.txt
+
+      - name: Refresh region definitions
+        shell: pwsh
+        run: ./Build/Update-RegionDefinition.ps1 -AutoApply -ReportPath ./region-drift-report.txt
+
+      - name: Report Terraform resource type drift
+        shell: pwsh
+        continue-on-error: true
+        run: ./Build/Add-TerraformResourceType.ps1 -ReportPath ./terraform-drift-report.txt
+
+      - name: Build pull request body and job summary
+        shell: pwsh
+        run: |
+          $sections = foreach ($report in 'resource-drift-report.txt', 'region-drift-report.txt') {
+              "``````text`n$((Get-Content -Path $report -Raw).Trim())`n``````"
+          }
+          $body = @(
+              'Automated refresh of `resourceDefinition.json` / `regionDefinition.json` from their upstream sources.'
+              ''
+              'Only mechanical changes have been applied (see `Build/Update-ResourceDefinition.ps1` and `Build/Update-RegionDefinition.ps1`). Entries in the reports below that weren''t auto-applied need a manual look before or after merging. The Terraform resource type report is attached to the workflow run as an artifact.'
+              ''
+              ($sections -join "`n`n")
+          ) -join "`n"
+          Set-Content -Path ./pr-body.md -Value $body
+          Add-Content -Path $env:GITHUB_STEP_SUMMARY -Value $body
+
+      - name: Upload drift reports
+        uses: actions/upload-artifact@v7
+        with:
+          name: drift-reports
+          path: ./*-drift-report.txt
+
+      - name: Create or update pull request
+        uses: peter-evans/create-pull-request@v7
+        with:
+          # A PR opened with the default GITHUB_TOKEN doesn't trigger the Build workflow's pull_request
+          # checks, so prefer the GH_PAT secret when it's available.
+          token: ${{ secrets.GH_PAT || github.token }}
+          branch: automation/refresh-definitions
+          delete-branch: true
+          add-paths: |
+            AzureCAF/Private/resourceDefinition.json
+            AzureCAF/Private/regionDefinition.json
+          commit-message: Refresh resource and region definitions from upstream sources
+          title: Refresh resource and region definitions
+          body-path: ./pr-body.md
+          labels: automated
