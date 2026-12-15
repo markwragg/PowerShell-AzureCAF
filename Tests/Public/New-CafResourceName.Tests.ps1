@@ -588,9 +588,10 @@ Describe 'New-CafResourceName' {
 
         It 'Accepts every Get-CafResourceType result without a parameter binding error' {
             $null = Get-CafResourceType | New-CafResourceName -Prefix 'contoso' -ErrorVariable Err -ErrorAction SilentlyContinue -WarningAction SilentlyContinue
-            # A few resource types legitimately reject 'contoso-<slug>' (e.g. DNS zones need a dot).
-            $Err | Where-Object { $_.Exception -is [System.Management.Automation.ParameterBindingException] } | Should -BeNullOrEmpty
-            $Err | Where-Object { $_ -notmatch 'is not valid for' } | Should -BeNullOrEmpty
+            # The only errors are for the resource types whose names aren't generated (e.g. DNS zones).
+            $Expected = @((Get-CafResourceType | Where-Object NoConventionReason).ResourceType)
+            $Expected.Count | Should -BeGreaterThan 0
+            @($Err | ForEach-Object { $_.TargetObject }) | Should -Be $Expected
         }
 
         It 'Treats empty CSV cells as not given' {
@@ -625,6 +626,36 @@ Describe 'New-CafResourceName' {
 
             ($Items | New-CafResourceName -ConventionPath $PipelineConventionPath).Name |
                 Should -Be 'kv-one-wus', 'kv-app-eus'
+        }
+    }
+
+    Context 'Resource types whose names aren''t generated' {
+
+        It 'Writes an error naming the reason, and no result, for <ResourceType>' -ForEach @(
+            @{ ResourceType = 'Microsoft.Network/dnsZones'; Reason = 'domain name' }
+            @{ ResourceType = 'Microsoft.Network/privateDnsZones'; Reason = 'privatelink\.blob\.core\.windows\.net' }
+            @{ ResourceType = 'Microsoft.OperationsManagement/solutions'; Reason = 'SolutionType\(WorkspaceName\)' }
+        ) {
+            $Result = New-CafResourceName -ResourceType $ResourceType -Prefix 'contoso' -ErrorVariable Err -ErrorAction SilentlyContinue
+            $Result | Should -BeNullOrEmpty
+            $Err | Should -HaveCount 1
+            $Err[0] | Should -Match "Names for $([regex]::Escape($ResourceType)) .* aren't generated\."
+            $Err[0] | Should -Match $Reason
+            $Err[0].CategoryInfo.Category | Should -Be 'InvalidOperation'
+        }
+
+        It 'Refuses them however they are identified' {
+            $null = New-CafResourceName -Alias 'pdnsz' -ErrorVariable Err -ErrorAction SilentlyContinue
+            $null = New-CafResourceName -TerraformResourceType 'azurerm_dns_zone' -ErrorVariable +Err -ErrorAction SilentlyContinue
+            $Err | Should -HaveCount 2
+            $Err | ForEach-Object { $_ | Should -Match "aren't generated" }
+        }
+
+        It 'Carries on with the rest of a piped batch' {
+            $Results = 'Alias,Prefix', 'kv,a', 'dnsz,b', 'vm,c' | ConvertFrom-Csv |
+                New-CafResourceName -ErrorVariable Err -ErrorAction SilentlyContinue
+            $Results.Name | Should -Be 'a-kv', 'c-vm'
+            $Err | Should -HaveCount 1
         }
     }
 

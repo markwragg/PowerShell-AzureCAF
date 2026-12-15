@@ -9,6 +9,9 @@ function Get-CafResourceName {
         it - every parameter here behaves exactly as it does there; see its help for the full
         length-budget/trimming/cleaning/-ConventionPath behaviour. Use New-CafResourceName directly
         instead if you need to trace which input produced which name, e.g. when batch-generating.
+
+        Names aren't generated for resource types whose name something else dictates, such as DNS
+        zones; see New-CafResourceName's help.
     .PARAMETER ResourceType
         The ARM resource type to generate a name for, e.g. 'Microsoft.Compute/virtualMachines'. Also
         matches as a substring, with a warning naming the full value to use in scripts; use -Resource

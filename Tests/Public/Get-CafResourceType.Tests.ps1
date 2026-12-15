@@ -113,6 +113,20 @@ Describe 'Get-CafResourceType' {
         }
     }
 
+    Context 'NoConventionReason' {
+
+        It 'Is set for exactly the resource types whose names are not generated' {
+            (Get-CafResourceType | Where-Object NoConventionReason).ResourceType | Sort-Object |
+                Should -Be 'Microsoft.Network/dnsZones', 'Microsoft.Network/privateDnsZones', 'Microsoft.OperationsManagement/solutions'
+        }
+
+        It 'Is a property on every result, empty for ordinary resource types' {
+            $Result = Get-CafResourceType -ResourceType 'Microsoft.Compute/virtualMachines'
+            $Result.PSObject.Properties.Name | Should -Contain 'NoConventionReason'
+            $Result.NoConventionReason | Should -BeNullOrEmpty
+        }
+    }
+
     Context 'Data integrity' {
 
         It 'Never returns a ResourceType with a stray (kind: ...)/(mode: ...) annotation baked in' {
