@@ -131,11 +131,6 @@ jobs:
         shell: pwsh
         run: ./Build/build.ps1 -TaskList 'CombineFunctionsAndStage'
 
-      - name: Check resource definition drift
-        shell: pwsh
-        continue-on-error: true
-        run: ./Build/Update-ResourceDefinition.ps1 -Path ./Staging/${{ steps.project.outputs.name }}/resourceDefinition.json -AutoApply
-
       - name: Update Documentation
         shell: pwsh
         run: ./Build/build.ps1 -TaskList 'UpdateDocumentation'

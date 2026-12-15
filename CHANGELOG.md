@@ -9,6 +9,7 @@
 * [Build] Added a [Refresh definitions](.github/workflows/refresh-definitions.yml) GitHub Actions workflow that runs weekly (or on demand), applies mechanical updates to `resourceDefinition.json` and `regionDefinition.json` from their upstream sources, and opens or updates a pull request with the drift reports in its description.
 * [Build] Added `Build/Update-RegionDefinition.ps1`, which compares `regionDefinition.json` with Microsoft's list of Azure regions and jlaundry.nz's region abbreviations. With `-AutoApply` it adds new regions that have an unused upstream abbreviation and updates display names and paired regions. It never changes an existing region's abbreviation.
 * [Build] `Build/Update-ResourceDefinition.ps1 -AutoApply` no longer applies upstream slug changes, since they change generated names; they're only reported, with a reminder to record the old slug in `PreviousSlugs`. New entries it adds now include `TerraformResourceType` (as `null`) so they match the rest of the file.
+* [Build] The Build workflow no longer runs `Update-ResourceDefinition.ps1 -AutoApply` and commits the result straight to `main` on every push - that's how the `opic` -> `lac` change reached 0.9.1 unreviewed. Data updates now only arrive through the weekly Refresh definitions pull request.
 
 ## [0.9.1] - 2026-12-12
 
