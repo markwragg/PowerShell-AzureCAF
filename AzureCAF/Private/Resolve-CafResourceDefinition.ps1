@@ -28,6 +28,11 @@ function Resolve-CafResourceDefinition {
         a -ResourceType match down to zero candidates reports that clearly rather than silently ignoring
         it.
 
+        -TerraformResourceType can hold several values, as when a Get-CafResourceType result is piped
+        in; an entry matches if any of them matches it. Empty values are ignored, and a value with
+        several types joined by ';' (as Export-CafResourceType writes them) is split. Writes an error if
+        no identifier is given at all.
+
         Any value that only matched partially (as a substring) writes a warning naming the full value,
         since a partial value can stop being unique when a later release adds resource types.
     .EXAMPLE
@@ -52,11 +57,22 @@ function Resolve-CafResourceDefinition {
         [string]
         $Resource,
 
-        [string]
+        [string[]]
         $TerraformResourceType
     )
 
-    $ResourceIsPrimary = -not $ResourceType -and -not $Alias -and -not $TerraformResourceType
+    # Piped objects can carry several Terraform resource types (Get-CafResourceType output), none
+    # ($null, or an empty CSV cell) or several joined with '; ' (an Export-CafResourceType CSV). Empty
+    # values count as not given, and an entry matches if any of the remaining values matches it.
+    $TerraformResourceType = @($TerraformResourceType | ForEach-Object { $_ -split ';' } | ForEach-Object { $_.Trim() } | Where-Object { $_ })
+    $TerraformLabel = $TerraformResourceType -join "', '"
+
+    if (-not $ResourceType -and -not $Alias -and -not $Resource -and $TerraformResourceType.Count -eq 0) {
+        Write-Error 'Specify -ResourceType, -Alias, -Resource or -TerraformResourceType to identify the resource type.'
+        return
+    }
+
+    $ResourceIsPrimary = -not $ResourceType -and -not $Alias -and $TerraformResourceType.Count -eq 0
 
     if ($ResourceType) {
         $identifier = "'$ResourceType'"
@@ -66,9 +82,9 @@ function Resolve-CafResourceDefinition {
         $identifier = "alias '$Alias'"
         $candidates = Select-CafSlugMatch -InputObject @(Get-CafResourceDefinition) -Value $Alias
     }
-    elseif ($TerraformResourceType) {
-        $identifier = "terraform resource type '$TerraformResourceType'"
-        $candidates = Select-CafMatch -InputObject @(Get-CafResourceDefinition) -Property TerraformResourceType -Value $TerraformResourceType
+    elseif ($TerraformResourceType.Count -gt 0) {
+        $identifier = "terraform resource type '$TerraformLabel'"
+        $candidates = Select-CafTerraformMatch -InputObject @(Get-CafResourceDefinition) -Value $TerraformResourceType
     }
     else {
         $identifier = "resource '$Resource'"
@@ -91,13 +107,13 @@ function Resolve-CafResourceDefinition {
         }
     }
 
-    if ($TerraformResourceType -and ($ResourceType -or $Alias)) {
+    if ($TerraformResourceType.Count -gt 0 -and ($ResourceType -or $Alias)) {
         $allCandidates = $candidates
-        $candidates = Select-CafMatch -InputObject $candidates -Property TerraformResourceType -Value $TerraformResourceType
+        $candidates = Select-CafTerraformMatch -InputObject $candidates -Value $TerraformResourceType
 
         if ($candidates.Count -eq 0) {
             $options = ($allCandidates | ForEach-Object { "$($_.ResourceType) [$($_.Resource)]" }) -join "', '"
-            Write-Error "'$TerraformResourceType' doesn't match any resource for $identifier. Available: '$options'."
+            Write-Error "'$TerraformLabel' doesn't match any resource for $identifier. Available: '$options'."
             return
         }
     }
@@ -128,7 +144,12 @@ function Resolve-CafResourceDefinition {
     $partial = @(
         if ($ResourceType -and $match.ResourceType -ne $ResourceType) { "-ResourceType '$ResourceType' (use '$($match.ResourceType)')" }
         if ($Alias -and $match.Slug -ne $Alias -and $match.PreviousSlugs -notcontains $Alias) { "-Alias '$Alias' (use '$($match.Slug)')" }
-        if ($TerraformResourceType -and $match.TerraformResourceType -notcontains $TerraformResourceType) { "-TerraformResourceType '$TerraformResourceType' (use '$(@($match.TerraformResourceType)[0])')" }
+        foreach ($value in $TerraformResourceType) {
+            # With several values (piped), only the ones that matched this entry matter.
+            $exactValue = $match.TerraformResourceType -contains $value
+            $partialValue = -not $exactValue -and @($match.TerraformResourceType -like (Get-CafWildcardPattern -Value $value)).Count -gt 0
+            if ($partialValue) { "-TerraformResourceType '$value' (use '$(@($match.TerraformResourceType)[0])')" }
+        }
         if ($Resource -and $match.Resource -ne $Resource) { "-Resource '$Resource' (use '$($match.Resource)')" }
     )
     if ($partial.Count -gt 0) {
