@@ -18,6 +18,7 @@ ADRs 1 to 12 were written on 2026-12-15, after the fact.
 | [10](0010-generated-names-are-part-of-the-version-contract.md) | Generated names are part of the version contract | 2026-12-15 |
 | [11](0011-partial-matches-warn-instead-of-failing.md) | Partial matches warn instead of failing | 2026-12-15 |
 | [12](0012-get-cafresourcename-calls-new-cafresourcename-directly.md) | `Get-CafResourceName` calls `New-CafResourceName` directly for each object | 2026-12-15 |
+| [13](0013-names-arent-generated-where-a-convention-cant-apply.md) | Names aren't generated where a convention can't apply | 2026-12-15 |
 
 ## Adding a record
 
