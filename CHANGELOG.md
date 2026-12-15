@@ -1,6 +1,6 @@
 # Change Log
 
-## !Deploy 0.11.0
+## [0.11.0] - 2026-12-15
 
 * [Breaking] `New-CafResourceName`/`Get-CafResourceName` no longer generate names for DNS zones (`Microsoft.Network/dnsZones` and `Microsoft.Network/privateDnsZones`) or Log Analytics solutions (`Microsoft.OperationsManagement/solutions`). A DNS zone's name is its domain name, and Azure requires a solution to be named `SolutionType(WorkspaceName)`, so a name built from a prefix, the abbreviation and a suffix is never one you'd want. Previously these types failed validation with an error that didn't say why, unless the domain was passed in `-Suffix`, which gave a name such as `dnsz-contoso.com`. They now write an error that explains what the name should be, and a piped batch carries on with the remaining objects. `Test-CafResourceName` still checks names for them.
 * `Get-CafResourceType` results have a new `NoConventionReason` property, which holds that explanation for these three types and is empty for the rest.
