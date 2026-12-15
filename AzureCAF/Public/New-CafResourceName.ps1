@@ -15,6 +15,12 @@ function New-CafResourceName {
         generated in one call - see the pipeline example below. Use Get-CafResourceType to discover the
         accepted ResourceType/Resource values, and -Verbose to see the length-budget reasoning behind a
         result.
+
+        A few resource types have names that something other than a naming convention dictates: DNS
+        zones (public and private), whose name is the domain, and Log Analytics solutions, which Azure
+        names SolutionType(WorkspaceName). For these, no name is generated: an error explains why, and
+        Get-CafResourceType shows the same reason in its NoConventionReason property.
+        Test-CafResourceName still checks names for them.
     .PARAMETER ResourceType
         The ARM resource type to generate a name for, e.g. 'Microsoft.Compute/virtualMachines'. Also
         matches as a substring, with a warning naming the full value to use in scripts; use -Resource
@@ -308,6 +314,15 @@ function New-CafResourceName {
             $definition = Resolve-CafResourceDefinition -ResourceType $ResourceType -Alias $Alias -Resource $Resource -TerraformResourceType $TerraformResourceType
 
             if (-not $definition) {
+                return
+            }
+
+            # A few resource types have names that something else dictates - a DNS zone's domain, or the
+            # SolutionType(WorkspaceName) Azure requires for a Log Analytics solution - so no prefix/slug/
+            # suffix combination is a name anyone would want. Refuse them up front with the reason,
+            # rather than building a name and failing validation, or returning one that only looks usable.
+            if ($definition.NoConventionReason) {
+                Write-Error -Message "Names for $($definition.ResourceType) [$($definition.Resource)] aren't generated. $($definition.NoConventionReason)" -Category InvalidOperation -TargetObject $definition.ResourceType
                 return
             }
 

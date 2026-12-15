@@ -2239,7 +2239,8 @@
     "Lowercase": false,
     "Dashes": true,
     "InvalidCharsRegex": "[^0-9A-Za-z._-]",
-    "ValidationRegex": "^(?:[a-zA-Z0-9_-]+[\\.]){1,33}[a-zA-Z0-9_-]+$"
+    "ValidationRegex": "^(?:[a-zA-Z0-9_-]+[\\.]){1,33}[a-zA-Z0-9_-]+$",
+    "NoConventionReason": "A DNS zone's name is its domain name, e.g. 'contoso.com', so it doesn't follow a naming convention. Name the zone directly; Test-CafResourceName can still check the name."
   },
   {
     "ResourceType": "Microsoft.Network/expressRouteCircuits",
@@ -2498,8 +2499,9 @@
     "MaxLength": 63,
     "Lowercase": false,
     "Dashes": true,
-    "InvalidCharsRegex": "[^0-9A-Za-z_-]",
-    "ValidationRegex": "^(?:[a-zA-Z0-9_-]+\\.){1,33}[a-zA-Z0-9_-]+$"
+    "InvalidCharsRegex": "[^0-9A-Za-z._-]",
+    "ValidationRegex": "^(?:[a-zA-Z0-9_-]+\\.){1,33}[a-zA-Z0-9_-]+$",
+    "NoConventionReason": "A private DNS zone's name is its domain name, e.g. 'contoso.internal', or the fixed name Private Link needs, e.g. 'privatelink.blob.core.windows.net', so it doesn't follow a naming convention. Name the zone directly; Test-CafResourceName can still check the name."
   },
   {
     "ResourceType": "Microsoft.Network/privateEndpoints",
@@ -3060,8 +3062,9 @@
     "MaxLength": 260,
     "Lowercase": false,
     "Dashes": true,
-    "InvalidCharsRegex": "[^A-Za-z()-]",
-    "ValidationRegex": "^[a-zA-Z]+[(][a-zA-Z-]+[)]$"
+    "InvalidCharsRegex": "[^0-9A-Za-z()-]",
+    "ValidationRegex": "^[a-zA-Z]+[(][a-zA-Z0-9-]+[)]$",
+    "NoConventionReason": "Azure sets a Log Analytics solution's name as SolutionType(WorkspaceName), e.g. 'ContainerInsights(log-contoso)', so it doesn't follow a naming convention. Name the solution directly; Test-CafResourceName can still check the name."
   },
   {
     "ResourceType": "Microsoft.Portal/dashboards",

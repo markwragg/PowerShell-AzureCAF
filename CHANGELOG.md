@@ -1,5 +1,12 @@
 # Change Log
 
+## Unreleased
+
+* [Breaking] `New-CafResourceName`/`Get-CafResourceName` no longer generate names for DNS zones (`Microsoft.Network/dnsZones` and `Microsoft.Network/privateDnsZones`) or Log Analytics solutions (`Microsoft.OperationsManagement/solutions`). A DNS zone's name is its domain name, and Azure requires a solution to be named `SolutionType(WorkspaceName)`, so a name built from a prefix, the abbreviation and a suffix is never one you'd want. Previously these types failed validation with an error that didn't say why, unless the domain was passed in `-Suffix`, which gave a name such as `dnsz-contoso.com`. They now write an error that explains what the name should be, and a piped batch carries on with the remaining objects. `Test-CafResourceName` still checks names for them.
+* `Get-CafResourceType` results have a new `NoConventionReason` property, which holds that explanation for these three types and is empty for the rest.
+* [Fix] `Test-CafResourceName` reported the dots in a private DNS zone name (e.g. `privatelink.blob.core.windows.net`) as invalid characters in its `ValidCharacters` breakdown, although `IsValid` was correct.
+* [Fix] `Test-CafResourceName` rejected a Log Analytics solution name whose workspace name contains a digit, e.g. `ContainerInsights(log-contoso-01)`, although workspace names can contain digits.
+
 ## !Deploy 0.10.0
 
 * [Breaking] 0.9.1 changed the CAF abbreviation for a Log Analytics dedicated cluster (`Microsoft.OperationalInsights/clusters`) from `opic` to `lac`, without a changelog entry, so names generated for it changed (e.g. `contoso-opic` became `contoso-lac`) and `-Alias opic` stopped working. `opic` was never an official abbreviation - the module coined it when Microsoft's [CAF resource abbreviations guide](https://learn.microsoft.com/en-us/azure/cloud-adoption-framework/ready/azure-best-practices/resource-abbreviations) had no entry for this resource type, and Microsoft has since published `lac`. `-Alias opic` works again from this release (see below). Log Analytics cluster names must be at least 4 characters, so a name made of just the 3-character `lac` slug (no `-Prefix`/`-Suffix`/`-Region`) fails validation, where `opic` on its own passed.

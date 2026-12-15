@@ -7,6 +7,10 @@ function Get-CafResourceType {
         CAF abbreviation, naming scope, length limits and casing rules - the same rules Get-CafResourceName
         builds a name against. A local, offline lookup against static data - not a replacement for
         Get-AzResourceProvider, which reports live resource provider availability from Azure.
+
+        NoConventionReason is set for the few resource types whose name something other than a naming
+        convention dictates (e.g. a DNS zone's name is its domain), and explains why
+        New-CafResourceName/Get-CafResourceName don't generate names for them. It's empty for the rest.
     .PARAMETER ResourceType
         The ARM resource type to search for, e.g. 'Microsoft.Compute/virtualMachines'. Matches as a
         substring; pass an explicit wildcard pattern (e.g. 'Microsoft.Compute/*') for tighter control.
@@ -84,5 +88,5 @@ function Get-CafResourceType {
         $definitions = Select-CafMatch -InputObject $definitions -Property TerraformResourceType -Value $TerraformResourceType
     }
 
-    $definitions | Select-Object ResourceType, Resource, Slug, TerraformResourceType, Scope, MinLength, MaxLength, Lowercase, Dashes
+    $definitions | Select-Object ResourceType, Resource, Slug, TerraformResourceType, Scope, MinLength, MaxLength, Lowercase, Dashes, NoConventionReason
 }

@@ -266,6 +266,18 @@ Get-CafResourceName -Alias st -Prefix contoso -Rsl 6 -Verbose
 contosostujiqhs
 ```
 
+#### Resource types whose names aren't generated
+
+A few resource types have names that something other than a naming convention dictates, so `New-CafResourceName`/`Get-CafResourceName` write an error explaining why instead of generating a name:
+
+| Resource type | Name |
+| --- | --- |
+| `Microsoft.Network/dnsZones` | The domain name, e.g. `contoso.com` |
+| `Microsoft.Network/privateDnsZones` | The domain name, e.g. `contoso.internal`, or the fixed name Private Link needs, e.g. `privatelink.blob.core.windows.net` |
+| `Microsoft.OperationsManagement/solutions` | `SolutionType(WorkspaceName)`, e.g. `ContainerInsights(log-contoso)` |
+
+`Get-CafResourceType` shows the same reason in its `NoConventionReason` property, and `Test-CafResourceName` still checks names for these types.
+
 ### Reusable naming conventions
 
 If your organization always uses the same prefix, region, separator, casing, instance-number padding or random-suffix length, save them once with `New-CafNamingConvention` instead of retyping them on every call:

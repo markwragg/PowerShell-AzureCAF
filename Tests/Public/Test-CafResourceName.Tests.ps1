@@ -142,6 +142,33 @@ Describe 'Test-CafResourceName' {
         }
     }
 
+    Context 'Resource types whose names aren''t generated' {
+
+        It 'Accepts <Name> for <ResourceType>' -ForEach @(
+            @{ Name = 'contoso.com'; ResourceType = 'Microsoft.Network/dnsZones' }
+            @{ Name = 'app.contoso.com'; ResourceType = 'Microsoft.Network/dnsZones' }
+            @{ Name = 'contoso.internal'; ResourceType = 'Microsoft.Network/privateDnsZones' }
+            @{ Name = 'privatelink.blob.core.windows.net'; ResourceType = 'Microsoft.Network/privateDnsZones' }
+            @{ Name = 'ContainerInsights(log-contoso)'; ResourceType = 'Microsoft.OperationsManagement/solutions' }
+            @{ Name = 'ContainerInsights(log-contoso-01)'; ResourceType = 'Microsoft.OperationsManagement/solutions' }
+        ) {
+            Test-CafResourceName -Name $Name -ResourceType $ResourceType -Quiet | Should -BeTrue
+        }
+
+        It 'Rejects <Name> for <ResourceType>' -ForEach @(
+            @{ Name = 'contoso'; ResourceType = 'Microsoft.Network/dnsZones' }
+            @{ Name = 'contoso'; ResourceType = 'Microsoft.Network/privateDnsZones' }
+            @{ Name = 'log-contoso'; ResourceType = 'Microsoft.OperationsManagement/solutions' }
+        ) {
+            Test-CafResourceName -Name $Name -ResourceType $ResourceType -Quiet | Should -BeFalse
+        }
+
+        It 'Reports the private DNS zone''s dots as valid characters' {
+            (Test-CafResourceName -Name 'privatelink.blob.core.windows.net' -ResourceType 'Microsoft.Network/privateDnsZones').ValidCharacters |
+                Should -BeTrue
+        }
+    }
+
     Context 'Resource type resolution' {
 
         It 'Resolves by -Alias and its -Slug alias' {

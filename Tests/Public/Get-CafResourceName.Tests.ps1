@@ -88,15 +88,15 @@ Describe 'Get-CafResourceName' {
     Context 'Common parameters' {
 
         It 'Collects a non-terminating error from New-CafResourceName in -ErrorVariable' {
-            # 'contoso-dnsz' isn't a valid DNS zone name (it needs a dot).
-            $null = Get-CafResourceName -Alias 'dnsz' -Prefix 'contoso' -ErrorVariable Err -ErrorAction SilentlyContinue
+            # -NoClean keeps the '$', which no Key Vault name may contain.
+            $null = Get-CafResourceName -Alias 'kv' -Prefix 'con$oso' -NoClean -ErrorVariable Err -ErrorAction SilentlyContinue
             $Err | Should -HaveCount 1
-            $Err[0] | Should -Match "The generated name 'contoso-dnsz' is not valid"
+            $Err[0] | Should -Match 'The generated name ''con\$oso-kv'' is not valid'
         }
 
         It 'Collects one error per failing piped object in -ErrorVariable and carries on' {
-            $Results = 'Alias,Prefix', 'kv,a', 'dnsz,b', 'vm,c' | ConvertFrom-Csv |
-                Get-CafResourceName -ErrorVariable Err -ErrorAction SilentlyContinue
+            $Results = 'Alias,Prefix', 'kv,a', 'kv,b$', 'vm,c' | ConvertFrom-Csv |
+                Get-CafResourceName -NoClean -ErrorVariable Err -ErrorAction SilentlyContinue
             $Results | Should -Be @('a-kv', 'c-vm')
             $Err | Should -HaveCount 1
         }
@@ -115,7 +115,14 @@ Describe 'Get-CafResourceName' {
         }
 
         It 'Throws a non-terminating error from New-CafResourceName with -ErrorAction Stop' {
-            { Get-CafResourceName -Alias 'dnsz' -Prefix 'contoso' -ErrorAction Stop } | Should -Throw "*is not valid*"
+            { Get-CafResourceName -Alias 'kv' -Prefix 'con$oso' -NoClean -ErrorAction Stop } | Should -Throw "*is not valid*"
+        }
+
+        It 'Collects the error for a resource type whose names aren''t generated in -ErrorVariable' {
+            $Result = Get-CafResourceName -Alias 'dnsz' -Prefix 'contoso' -ErrorVariable Err -ErrorAction SilentlyContinue
+            $Result | Should -BeNullOrEmpty
+            $Err | Should -HaveCount 1
+            $Err[0] | Should -Match "aren't generated.*domain name"
         }
     }
 }
