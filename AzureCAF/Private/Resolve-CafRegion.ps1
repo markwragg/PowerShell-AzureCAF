@@ -20,7 +20,9 @@ function Resolve-CafRegion {
         -ResourceType/-Resource elsewhere in the module - against the ARM region name first, then the
         display name. The slug isn't included in that substring fallback: it's short enough that partial
         matching on it would mostly just produce ambiguous results, and a caller who doesn't already know
-        the exact slug should be matching on the region name/display name instead.
+        the exact slug should be matching on the region name/display name instead. A partial match
+        writes a warning naming the full ARM region name, since it can stop being unique when a later
+        release adds regions.
 
         Writes a non-terminating error and returns nothing if the value doesn't resolve to exactly one
         entry - callers should check for a $null/empty result and return without continuing.
@@ -65,5 +67,13 @@ function Resolve-CafRegion {
         return
     }
 
-    $candidates[0]
+    $match = $candidates[0]
+
+    # See Resolve-CafResourceDefinition: a partial value can become ambiguous when regions are added.
+    $exact = $match.Region -eq $Region -or $match.DisplayName -eq $Region -or $match.Slug -eq $Region -or $match.PreviousSlugs -contains $Region
+    if (-not $exact) {
+        Write-Warning "Partial match: -Region '$Region' resolved to $($match.Region) [$($match.DisplayName)]. Use '$($match.Region)' in scripts - a partial value can become ambiguous when a later release adds regions."
+    }
+
+    $match
 }

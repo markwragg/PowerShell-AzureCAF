@@ -27,6 +27,9 @@ function Resolve-CafResourceDefinition {
         unless the caller explicitly typed contradictory values, in which case -Alias/-Resource narrowing
         a -ResourceType match down to zero candidates reports that clearly rather than silently ignoring
         it.
+
+        Any value that only matched partially (as a substring) writes a warning naming the full value,
+        since a partial value can stop being unique when a later release adds resource types.
     .EXAMPLE
         Resolve-CafResourceDefinition -ResourceType 'Microsoft.Compute/virtualMachines'
     .EXAMPLE
@@ -117,5 +120,20 @@ function Resolve-CafResourceDefinition {
         return
     }
 
-    $candidates[0]
+    $match = $candidates[0]
+
+    # A partial value only resolves while it's unambiguous, and a release that adds a resource type can
+    # make it ambiguous, so it isn't covered by the module's versioning promise (see the README). Warn,
+    # naming the full value to use. Exact matches on a previous slug already warned in Select-CafSlugMatch.
+    $partial = @(
+        if ($ResourceType -and $match.ResourceType -ne $ResourceType) { "-ResourceType '$ResourceType' (use '$($match.ResourceType)')" }
+        if ($Alias -and $match.Slug -ne $Alias -and $match.PreviousSlugs -notcontains $Alias) { "-Alias '$Alias' (use '$($match.Slug)')" }
+        if ($TerraformResourceType -and $match.TerraformResourceType -notcontains $TerraformResourceType) { "-TerraformResourceType '$TerraformResourceType' (use '$(@($match.TerraformResourceType)[0])')" }
+        if ($Resource -and $match.Resource -ne $Resource) { "-Resource '$Resource' (use '$($match.Resource)')" }
+    )
+    if ($partial.Count -gt 0) {
+        Write-Warning "Partial match: $($partial -join ', ') resolved to $($match.ResourceType) [$($match.Resource)]. Use the full value in scripts - a partial value can become ambiguous when a later release adds resource types."
+    }
+
+    $match
 }

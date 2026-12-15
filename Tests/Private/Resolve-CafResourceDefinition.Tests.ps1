@@ -99,6 +99,36 @@ Describe 'Resolve-CafResourceDefinition' {
             }
         }
 
+        Context 'Partial match warnings' {
+
+            It 'Warns with the full value when <Name> only matches partially' -ForEach @(
+                @{ Name = '-ResourceType'; Params = @{ ResourceType = 'vaults' }; Expected = "-ResourceType 'vaults' \(use 'Microsoft.KeyVault/vaults'\)" }
+                @{ Name = '-TerraformResourceType'; Params = @{ TerraformResourceType = 'key_vault' }; Expected = "-TerraformResourceType 'key_vault' \(use 'azurerm_key_vault'\)" }
+                @{ Name = '-Resource'; Params = @{ Resource = 'Function' }; Expected = "-Resource 'Function' \(use 'Function app'\)" }
+                @{ Name = 'a narrowing -Resource'; Params = @{ Alias = 'afd'; Resource = 'classic' }; Expected = "-Resource 'classic' \(use 'Front Door \(classic\)'\)" }
+            ) {
+                InModuleScope AzureCAF -Parameters @{ Params = $Params; Expected = $Expected } {
+                    $null = Resolve-CafResourceDefinition @Params -WarningVariable Warn -WarningAction SilentlyContinue
+                    $Warn | Should -HaveCount 1
+                    $Warn[0] | Should -Match "^Partial match: $Expected"
+                }
+            }
+
+            It 'Does not warn when every value matches exactly, in any case' {
+                InModuleScope AzureCAF {
+                    $null = Resolve-CafResourceDefinition -ResourceType 'microsoft.keyvault/VAULTS' -Alias 'KV' -Resource 'key vault' -TerraformResourceType 'azurerm_key_vault' -WarningVariable Warn -WarningAction SilentlyContinue
+                    $Warn | Should -BeNullOrEmpty
+                }
+            }
+
+            It 'Does not warn for an exact match on one of several Terraform resource types' {
+                InModuleScope AzureCAF {
+                    $null = Resolve-CafResourceDefinition -TerraformResourceType 'azurerm_windows_web_app' -WarningVariable Warn -WarningAction SilentlyContinue
+                    $Warn | Should -BeNullOrEmpty
+                }
+            }
+        }
+
         Context 'Errors' {
 
             It 'Writes an error naming the <Name> when nothing matches' -ForEach @(

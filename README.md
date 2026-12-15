@@ -350,6 +350,20 @@ Region DisplayName Slug PairedRegion
 eastus East US     eus  westus
 ```
 
+## Versioning
+
+From 1.0.0 the module follows [semantic versioning](https://semver.org/), and the promise covers the names it generates as well as its commands: **given the same full input values, a name only changes in a major release.** Because the resource and region data is updated regularly (see below), that's how data changes are classed too:
+
+| Release | What it can contain |
+|---------|---------------------|
+| Major (2.0.0) | A changed abbreviation for an existing resource type or region. A changed naming rule (length, casing, dashes, allowed characters) that changes a name that was valid before. A removed resource type or region. A removed or renamed command, parameter or output property. |
+| Minor (1.1.0) | New resource types and regions. New commands and parameters. |
+| Patch (1.0.1) | Corrected display names, paired regions and documentation. Bug fixes, including naming rule fixes that only change names Azure would have rejected. |
+
+When an abbreviation changes, the old one is kept in the entry's `PreviousSlugs`, so `-Alias`/`-Region` keep accepting it with a warning.
+
+Exact values are covered: an ARM resource type, Terraform resource type, abbreviation, resource name, region name or region display name typed in full (in any case). Partial values aren't: `-ResourceType`, `-Resource`, `-TerraformResourceType` and `-Region` also accept part of a value when it matches only one entry, but a release that adds resource types or regions can make it match more than one, and then it fails. Name commands warn when a value only matched partially, naming the full value to use in scripts. Tab completion always fills in the full value.
+
 ## Data source and maintenance
 
 `AzureCAF/Private/resourceDefinition.json` is a static, curated data set keyed by real ARM resource type (e.g. `Microsoft.Compute/virtualMachines`), built by joining:

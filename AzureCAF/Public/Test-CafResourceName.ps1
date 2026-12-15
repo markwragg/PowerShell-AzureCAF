@@ -17,7 +17,7 @@ function Test-CafResourceName {
         The resource name to test, e.g. 'contoso-prod-vm-001'.
     .PARAMETER ResourceType
         The ARM resource type to test the name against, e.g. 'Microsoft.Compute/virtualMachines'.
-        Matches as a substring; takes precedence over -Alias/-Resource if more than one is specified.
+        Also matches as a substring, with a warning naming the full value; takes precedence over -Alias/-Resource if more than one is specified.
     .PARAMETER Alias
         The CAF abbreviation to test the name against, e.g. 'vmss' - a shorter alternative to
         -ResourceType (also accepts -Slug). Can also disambiguate an ambiguous -ResourceType, the same

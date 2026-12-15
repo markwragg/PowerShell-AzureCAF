@@ -73,15 +73,37 @@ Describe 'Resolve-CafRegion' {
 
         It 'Does not substring match on a previous slug' {
             InModuleScope AzureCAF {
-                Resolve-CafRegion -Region 'es' -ErrorAction SilentlyContinue -WarningVariable Warn -WarningAction SilentlyContinue |
-                    ForEach-Object Region | Should -Not -Be 'spaincentral'
-                $Warn | Should -BeNullOrEmpty
+                $Result = Resolve-CafRegion -Region 'es' -ErrorAction SilentlyContinue -WarningVariable Warn -WarningAction SilentlyContinue
+                $Result.Region | Should -Not -Be 'spaincentral'
+                $Warn | Should -Not -Match 'previous abbreviation'
             }
         }
 
         It 'Falls back to a substring match on the ARM region name' {
             InModuleScope AzureCAF {
-                (Resolve-CafRegion -Region 'westeur').Region | Should -Be 'westeurope'
+                (Resolve-CafRegion -Region 'westeur' -WarningAction SilentlyContinue).Region | Should -Be 'westeurope'
+            }
+        }
+
+        It 'Warns with the full ARM region name when <Value> only matches partially' -ForEach @(
+            @{ Value = 'westeur' }
+            @{ Value = 'Fabrikam' }
+        ) {
+            InModuleScope AzureCAF -Parameters @{ Value = $Value } {
+                $null = Resolve-CafRegion -Region $Value -WarningVariable Warn -WarningAction SilentlyContinue
+                $Warn | Should -HaveCount 1
+                $Warn[0] | Should -Match "Partial match: -Region '$Value' resolved to"
+            }
+        }
+
+        It 'Does not warn for an exact <Field> match' -ForEach @(
+            @{ Field = 'ARM region name'; Value = 'EastUS' }
+            @{ Field = 'display name'; Value = 'west europe' }
+            @{ Field = 'slug'; Value = 'eus' }
+        ) {
+            InModuleScope AzureCAF -Parameters @{ Value = $Value } {
+                $null = Resolve-CafRegion -Region $Value -WarningVariable Warn -WarningAction SilentlyContinue
+                $Warn | Should -BeNullOrEmpty
             }
         }
 
