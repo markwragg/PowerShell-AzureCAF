@@ -356,7 +356,7 @@ From 1.0.0 the module follows [semantic versioning](https://semver.org/), and th
 
 | Release | What it can contain |
 |---------|---------------------|
-| Major (2.0.0) | A changed abbreviation for an existing resource type or region. A changed naming rule (length, casing, dashes, allowed characters) that changes a name that was valid before. A removed resource type or region. A removed or renamed command, parameter or output property. |
+| Major (2.0.0) | A changed abbreviation for an existing resource type or region. A changed naming rule (length, casing, dashes, allowed characters) that changes a name that was valid before. A removed resource type or region. A removed or renamed command, parameter, output property or naming convention file field. |
 | Minor (1.1.0) | New resource types and regions. New commands and parameters. |
 | Patch (1.0.1) | Corrected display names, paired regions and documentation. Bug fixes, including naming rule fixes that only change names Azure would have rejected. |
 
