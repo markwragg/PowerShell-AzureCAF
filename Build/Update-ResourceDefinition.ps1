@@ -25,17 +25,18 @@
     By default resourceDefinition.json is never modified - review the report and update the file by
     hand (or ask an AI assistant to do it from this report), then commit the change. Pass -AutoApply
     to have it apply the subset of changes that are mechanical and don't require human judgement:
-    new entries that can borrow naming-rule data from an existing entry with the same slug, and
-    slugs that changed upstream for an entry that's otherwise unchanged. New entries with no
-    naming-rule data to borrow, and removed/renamed entries, are still only reported - applying
-    those automatically risks publishing a guessed-at validation regex or deleting an entry that was
-    actually just renamed.
+    new entries that can borrow naming-rule data from an existing entry with the same slug. New
+    entries with no naming-rule data to borrow, and removed/renamed entries, are still only
+    reported - applying those automatically risks publishing a guessed-at validation regex or
+    deleting an entry that was actually just renamed. Slugs that changed upstream are also only
+    reported, never applied: changing an existing entry's slug changes every name generated with
+    it, so it's a breaking change that should only ship in a major release.
 .PARAMETER Path
     Path to the resourceDefinition.json file to report on (and, with -AutoApply, update). Defaults
     to the module's own copy at AzureCAF/Private/resourceDefinition.json.
 .PARAMETER AutoApply
-    Apply the "new, borrowable" and "slug changed" entries directly to -Path. Entries with no
-    naming-rule data to borrow, and removed/renamed entries, are still left for manual review.
+    Apply the "new, borrowable" entries directly to -Path. Entries with no naming-rule data to
+    borrow, slug changes, and removed/renamed entries are still left for manual review.
 .PARAMETER CompareAzResourceProvider
     Also cross-check resourceDefinition.json's ARM type coverage against Get-AzResourceProvider
     -ListAvailable. Requires the Az.Resources module and an active Connect-AzAccount session.
@@ -48,7 +49,7 @@
 .EXAMPLE
     ./Build/Update-ResourceDefinition.ps1 -AutoApply
 
-    Also writes the mechanical subset of changes (borrowable new entries, slug updates) back to
+    Also writes the mechanical subset of changes (new entries with borrowable naming rules) back to
     resourceDefinition.json.
 .EXAMPLE
     ./Build/Update-ResourceDefinition.ps1 -CompareAzResourceProvider -ReportPath ./drift-report.txt
@@ -188,9 +189,9 @@ foreach ($n in $newNoRules) {
 }
 $reportLines.Add('')
 
-$reportLines.Add("== Slug changed upstream ($($slugChanged.Count)) ==")
+$reportLines.Add("== Slug changed upstream - breaking change, review only, never auto-applied ($($slugChanged.Count)) ==")
 foreach ($s in $slugChanged) {
-    $reportLines.Add("  $($s.ResourceType) [$($s.Resource)]: '$($s.OldSlug)' -> '$($s.NewSlug)'")
+    $reportLines.Add("  $($s.ResourceType) [$($s.Resource)]: '$($s.OldSlug)' -> '$($s.NewSlug)' (if applied, add '$($s.OldSlug)' to the entry's PreviousSlugs so -Alias '$($s.OldSlug)' keeps working)")
 }
 $reportLines.Add('')
 
@@ -227,47 +228,41 @@ if ($CompareAzResourceProvider) {
 
 if ($AutoApply) {
     $appliedBorrowed = [System.Collections.Generic.List[object]]::new()
-    $appliedSlugChanges = [System.Collections.Generic.List[object]]::new()
     $updatedEntries = [System.Collections.Generic.List[object]]::new($existing)
 
     foreach ($n in $newBorrowable) {
         $source = $n.SourceEntry
         $updatedEntries.Add([pscustomobject][ordered]@{
-                ResourceType      = $n.ResourceType
-                Resource          = $n.Resource
-                Slug              = $n.Slug
-                Scope             = $source.Scope
-                MinLength         = $source.MinLength
-                MaxLength         = $source.MaxLength
-                Lowercase         = $source.Lowercase
-                Dashes            = $source.Dashes
-                InvalidCharsRegex = $source.InvalidCharsRegex
-                ValidationRegex   = $source.ValidationRegex
+                ResourceType          = $n.ResourceType
+                Resource              = $n.Resource
+                Slug                  = $n.Slug
+                # Never borrowed: a shared slug doesn't mean a shared Terraform resource - see
+                # Add-TerraformResourceType.ps1.
+                TerraformResourceType = $null
+                Scope                 = $source.Scope
+                MinLength             = $source.MinLength
+                MaxLength             = $source.MaxLength
+                Lowercase             = $source.Lowercase
+                Dashes                = $source.Dashes
+                InvalidCharsRegex     = $source.InvalidCharsRegex
+                ValidationRegex       = $source.ValidationRegex
             })
         $appliedBorrowed.Add($n)
     }
 
-    foreach ($s in $slugChanged) {
-        $existingByKey["$($s.ResourceType)|$($s.Resource)"].Slug = $s.NewSlug
-        $appliedSlugChanges.Add($s)
-    }
-
-    $reportLines.Add("== Auto-applied ($($appliedBorrowed.Count) new, $($appliedSlugChanges.Count) slug update(s)) ==")
+    $reportLines.Add("== Auto-applied ($($appliedBorrowed.Count) new) ==")
     foreach ($n in $appliedBorrowed) {
         $reportLines.Add("  Added $($n.ResourceType) [$($n.Resource)] -> slug '$($n.Slug)', rules copied from '$($n.LikeExisting)'")
     }
-    foreach ($s in $appliedSlugChanges) {
-        $reportLines.Add("  Updated $($s.ResourceType) [$($s.Resource)]: slug '$($s.OldSlug)' -> '$($s.NewSlug)'")
-    }
     $reportLines.Add('')
 
-    if ($appliedBorrowed.Count -gt 0 -or $appliedSlugChanges.Count -gt 0) {
+    if ($appliedBorrowed.Count -gt 0) {
         $sorted = $updatedEntries | Sort-Object ResourceType, Resource
         Set-Content -Path $DataFilePath -Value ($sorted | ConvertTo-Json -Depth 5)
-        $reportLines.Add("$DataFilePath was updated with the changes above. Entries under 'no existing naming-rule data' and 'no longer on the abbreviation guide' still need manual review.")
+        $reportLines.Add("$DataFilePath was updated with the changes above. Entries under 'no existing naming-rule data', 'slug changed upstream' and 'no longer on the abbreviation guide' still need manual review.")
     }
     else {
-        $reportLines.Add("$DataFilePath was NOT modified - no mechanical (borrowable/slug-only) changes were found. Entries above, if any, need manual review.")
+        $reportLines.Add("$DataFilePath was NOT modified - no new entries with borrowable naming rules were found. Entries above, if any, need manual review.")
     }
 }
 else {

@@ -16,8 +16,9 @@ function New-CafResourceName {
         accepted ResourceType/Resource values, and -Verbose to see the length-budget reasoning behind a
         result.
     .PARAMETER ResourceType
-        The ARM resource type to generate a name for, e.g. 'Microsoft.Compute/virtualMachines'. Matches
-        as a substring; use -Resource to disambiguate if needed. Tab-completable, and takes precedence
+        The ARM resource type to generate a name for, e.g. 'Microsoft.Compute/virtualMachines'. Also
+        matches as a substring, with a warning naming the full value to use in scripts; use -Resource
+        to disambiguate if needed. Tab-completable, and takes precedence
         over -Alias/-Resource if more than one is specified.
     .PARAMETER Alias
         The CAF abbreviation to generate a name for, e.g. 'vmss' - a shorter alternative to
@@ -79,11 +80,14 @@ function New-CafResourceName {
         Generates a virtual machine name such as 'contoso-prod-vm-01', returned as an object with Name,
         ResourceType, Resource, Slug, TerraformResourceType, InstanceNumber and RandomSuffix properties.
     .EXAMPLE
-        New-CafResourceName -ResourceType KeyVault -Prefix contoso
+        New-CafResourceName -ResourceType KeyVault/vaults -Prefix contoso
 
-        -ResourceType matches as a substring, so this is equivalent to specifying the full
-        'Microsoft.KeyVault/vaults' ARM type. If a substring matches more than one resource type,
-        narrow it down with a longer -ResourceType value and/or -Resource.
+        -ResourceType also matches as a substring, so this resolves to the full
+        'Microsoft.KeyVault/vaults' ARM type, with a warning naming it. Use the full value in scripts:
+        a partial value can become ambiguous when a later release adds resource types ('KeyVault' on
+        its own already matches both 'Microsoft.KeyVault/vaults' and 'Microsoft.KeyVault/managedHSMs').
+        If a partial value matches more than one resource type, narrow it down with a longer
+        -ResourceType value and/or -Resource.
     .EXAMPLE
         New-CafResourceName -Alias vmss -Prefix contoso
 

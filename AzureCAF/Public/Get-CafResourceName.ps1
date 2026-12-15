@@ -10,8 +10,9 @@ function Get-CafResourceName {
         length-budget/trimming/cleaning/-ConventionPath behaviour. Use New-CafResourceName directly
         instead if you need to trace which input produced which name, e.g. when batch-generating.
     .PARAMETER ResourceType
-        The ARM resource type to generate a name for, e.g. 'Microsoft.Compute/virtualMachines'. Matches
-        as a substring; use -Resource to disambiguate if needed. Tab-completable, and takes precedence
+        The ARM resource type to generate a name for, e.g. 'Microsoft.Compute/virtualMachines'. Also
+        matches as a substring, with a warning naming the full value to use in scripts; use -Resource
+        to disambiguate if needed. Tab-completable, and takes precedence
         over -Alias/-Resource if more than one is specified.
     .PARAMETER Alias
         The CAF abbreviation to generate a name for, e.g. 'vmss' - a shorter alternative to
@@ -71,11 +72,14 @@ function Get-CafResourceName {
 
         Generates a virtual machine name such as 'contoso-prod-vm-01'.
     .EXAMPLE
-        Get-CafResourceName -ResourceType KeyVault -Prefix contoso
+        Get-CafResourceName -ResourceType KeyVault/vaults -Prefix contoso
 
-        -ResourceType matches as a substring, so this is equivalent to specifying the full
-        'Microsoft.KeyVault/vaults' ARM type. If a substring matches more than one resource type,
-        narrow it down with a longer -ResourceType value and/or -Resource.
+        -ResourceType also matches as a substring, so this resolves to the full
+        'Microsoft.KeyVault/vaults' ARM type, with a warning naming it. Use the full value in scripts:
+        a partial value can become ambiguous when a later release adds resource types ('KeyVault' on
+        its own already matches both 'Microsoft.KeyVault/vaults' and 'Microsoft.KeyVault/managedHSMs').
+        If a partial value matches more than one resource type, narrow it down with a longer
+        -ResourceType value and/or -Resource.
     .EXAMPLE
         Get-CafResourceName -Alias vmss -Prefix contoso
 

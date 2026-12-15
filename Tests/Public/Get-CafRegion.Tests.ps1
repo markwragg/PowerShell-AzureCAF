@@ -45,6 +45,13 @@ Describe 'Get-CafRegion' {
         $Result.Region | Should -Be 'eastus'
     }
 
+    It 'Finds a region by a previous slug, with a warning' {
+        $Result = Get-CafRegion -Region 'esc' -WarningVariable Warn -WarningAction SilentlyContinue
+        $Result.Region | Should -Be 'spaincentral'
+        $Result.Slug | Should -Be 'spc'
+        $Warn[0] | Should -Match "'esc' is a previous abbreviation for spaincentral"
+    }
+
     It 'Returns nothing for a region that does not exist' {
         Get-CafRegion -Region 'doesnotexist' | Should -BeNullOrEmpty
     }

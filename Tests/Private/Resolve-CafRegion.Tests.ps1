@@ -20,6 +20,8 @@ Describe 'Resolve-CafRegion' {
                     [pscustomobject]@{ Region = 'canadaeast'; DisplayName = 'Canada East'; Slug = 'cne' }
                     [pscustomobject]@{ Region = 'australiaeast'; DisplayName = 'Australia East'; Slug = 'ae' }
                     [pscustomobject]@{ Region = 'contosoxyz'; DisplayName = 'Fabrikam Display Only'; Slug = 'fdo' }
+                    [pscustomobject]@{ Region = 'spaincentral'; DisplayName = 'Spain Central'; Slug = 'spc'; PreviousSlugs = @('esc') }
+                    [pscustomobject]@{ Region = 'reassigned'; DisplayName = 'Reassigned'; Slug = 'new'; PreviousSlugs = @('weu', 'westeu') }
                 )
             }
         }
@@ -42,9 +44,66 @@ Describe 'Resolve-CafRegion' {
             }
         }
 
+        It 'Resolves a previous slug (<Value>) exactly, with a warning naming the current slug' -ForEach @(
+            @{ Value = 'esc' }
+            @{ Value = 'ESC' }
+        ) {
+            InModuleScope AzureCAF -Parameters @{ Value = $Value } {
+                $Result = Resolve-CafRegion -Region $Value -WarningVariable Warn -WarningAction SilentlyContinue
+                $Result.Region | Should -Be 'spaincentral'
+                $Result.Slug | Should -Be 'spc'
+                $Warn[0] | Should -Match "is a previous abbreviation for spaincentral \[Spain Central\], which now uses 'spc'"
+            }
+        }
+
+        It 'Prefers a current slug over the same value in another region''s PreviousSlugs' {
+            InModuleScope AzureCAF {
+                $Result = Resolve-CafRegion -Region 'weu' -WarningVariable Warn -WarningAction SilentlyContinue
+                $Result.Region | Should -Be 'westeurope'
+                $Warn | Should -BeNullOrEmpty
+            }
+        }
+
+        It 'Prefers a previous slug over a substring match on an ARM region name' {
+            # 'westeu' is a substring of 'westeurope', but an exact previous slug of 'reassigned'.
+            InModuleScope AzureCAF {
+                (Resolve-CafRegion -Region 'westeu' -WarningAction SilentlyContinue).Region | Should -Be 'reassigned'
+            }
+        }
+
+        It 'Does not substring match on a previous slug' {
+            InModuleScope AzureCAF {
+                $Result = Resolve-CafRegion -Region 'es' -ErrorAction SilentlyContinue -WarningVariable Warn -WarningAction SilentlyContinue
+                $Result.Region | Should -Not -Be 'spaincentral'
+                $Warn | Should -Not -Match 'previous abbreviation'
+            }
+        }
+
         It 'Falls back to a substring match on the ARM region name' {
             InModuleScope AzureCAF {
-                (Resolve-CafRegion -Region 'westeur').Region | Should -Be 'westeurope'
+                (Resolve-CafRegion -Region 'westeur' -WarningAction SilentlyContinue).Region | Should -Be 'westeurope'
+            }
+        }
+
+        It 'Warns with the full ARM region name when <Value> only matches partially' -ForEach @(
+            @{ Value = 'westeur' }
+            @{ Value = 'Fabrikam' }
+        ) {
+            InModuleScope AzureCAF -Parameters @{ Value = $Value } {
+                $null = Resolve-CafRegion -Region $Value -WarningVariable Warn -WarningAction SilentlyContinue
+                $Warn | Should -HaveCount 1
+                $Warn[0] | Should -Match "Partial match: -Region '$Value' resolved to"
+            }
+        }
+
+        It 'Does not warn for an exact <Field> match' -ForEach @(
+            @{ Field = 'ARM region name'; Value = 'EastUS' }
+            @{ Field = 'display name'; Value = 'west europe' }
+            @{ Field = 'slug'; Value = 'eus' }
+        ) {
+            InModuleScope AzureCAF -Parameters @{ Value = $Value } {
+                $null = Resolve-CafRegion -Region $Value -WarningVariable Warn -WarningAction SilentlyContinue
+                $Warn | Should -BeNullOrEmpty
             }
         }
 
@@ -90,9 +149,24 @@ Describe 'Resolve-CafRegion' {
             @{ Value = 'uksouth'; Expected = 'uksouth' }
             @{ Value = 'East US 2'; Expected = 'eastus2' }
             @{ Value = 'ae'; Expected = 'australiaeast' }
+            @{ Value = 'spc'; Expected = 'spaincentral' }
+            @{ Value = 'esc'; Expected = 'spaincentral' }
         ) {
             InModuleScope AzureCAF -Parameters @{ Value = $Value; Expected = $Expected } {
-                (Resolve-CafRegion -Region $Value).Region | Should -Be $Expected
+                (Resolve-CafRegion -Region $Value -WarningAction SilentlyContinue).Region | Should -Be $Expected
+            }
+        }
+
+        It 'Generates names with the current slug when given a previous one' {
+            Get-CafResourceName -ResourceType 'Microsoft.Compute/virtualMachines' -Prefix 'contoso' -Region 'esc' -WarningAction SilentlyContinue |
+                Should -Match 'spc'
+        }
+
+        It 'Has no previous slug that is also a current slug' {
+            InModuleScope AzureCAF {
+                $Definitions = Get-CafRegionDefinition
+                $Previous = $Definitions | Where-Object PreviousSlugs | ForEach-Object { $_.PreviousSlugs }
+                $Previous | Where-Object { $_ -in $Definitions.Slug } | Should -BeNullOrEmpty
             }
         }
     }

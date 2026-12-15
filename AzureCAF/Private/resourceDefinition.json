@@ -3012,6 +3012,9 @@
     "ResourceType": "Microsoft.OperationalInsights/clusters",
     "Resource": "Log Analytics dedicated cluster",
     "Slug": "lac",
+    "PreviousSlugs": [
+      "opic"
+    ],
     "TerraformResourceType": "azurerm_log_analytics_cluster",
     "Scope": "resourceGroup",
     "MinLength": 4,

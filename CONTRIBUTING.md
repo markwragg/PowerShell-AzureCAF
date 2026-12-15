@@ -14,9 +14,15 @@ Contributions to this module are welcomed. Please consider the following guidanc
 
 ## Deployment
 
-This module uses Azure Pipelines for CI/CD. When a version of the code is ready for deployment, the following change needs to be committed in order for a new version to be deployed to the PowerShell Gallery:
+This module uses GitHub Actions for CI/CD (see [.github/workflows/build.yml](.github/workflows/build.yml)). When a version of the code is ready for deployment, the following change needs to be committed in order for a new version to be deployed to the PowerShell Gallery:
 
 - Update [CHANGELOG.md](CHANGELOG.md) to have a new section, titled `## !Deploy` followed by a list of changes for the new version.
+
+Pick the version using the rules in the [README's Versioning section](README.md#versioning). A bare `## !Deploy` releases the next patch version, so a minor or major release must name its version in the heading, e.g. `## !Deploy 1.1.0`. Changes to `resourceDefinition.json` and `regionDefinition.json` count too:
+
+- **Major**: an abbreviation change for an existing entry (also add the old abbreviation to the entry's `PreviousSlugs` and mark the changelog line `[Breaking]`), a naming rule change that changes a name that was valid before, or a removed entry.
+- **Minor**: new entries, such as those the weekly Refresh definitions pull request adds.
+- **Patch**: display name, paired region and documentation corrections, and naming rule fixes that only change names Azure would have rejected.
 
 As part of the CI/CD pipeline the CHANGELOG.md file will then be automatically updated with the date and version of the module deployed, replacing the `!Deploy` text.
 
