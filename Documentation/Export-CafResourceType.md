@@ -1,8 +1,8 @@
 # Export-CafResourceType
 
 ## SYNOPSIS
-Exports the Cloud Adoption Framework naming rules for one or more resource types to a CSV or
-Markdown file.
+Exports the Cloud Adoption Framework naming rules for one or more resource types to a CSV,
+Markdown or JSON file.
 
 ## SYNTAX
 
@@ -13,15 +13,25 @@ Export-CafResourceType [-Path] <String> [-InputObject <Object[]>] [-Force] [-Pro
 
 ## DESCRIPTION
 Writes the ResourceType/Resource/Slug/TerraformResourceType/Scope/length/casing fields from
-Get-CafResourceType to a CSV or Markdown file (format chosen from -Path's extension), as a
-reference table to share outside PowerShell.
-Accepts the same objects on the pipeline to export
-a filtered subset; defaults to every resource type if nothing is piped in.
-TerraformResourceType
-is joined with '; ' in the export when a resource type has more than one real azurerm
-equivalent (e.g.
-a VM's Linux/Windows variants), since neither CSV nor Markdown cells hold a
-list natively.
+Get-CafResourceType to a CSV, Markdown or JSON file (format chosen from -Path's extension), to
+share outside PowerShell.
+Accepts the same objects on the pipeline to export a filtered subset;
+defaults to every resource type if nothing is piped in.
+In CSV and Markdown, TerraformResourceType
+is joined with '; ' when a resource type has more than one real azurerm equivalent (e.g.
+a VM's
+Linux/Windows variants), since neither format's cells hold a list natively.
+
+JSON is for other tools to read, such as a Bicep template's loadJsonContent().
+It's an array
+with one object per resource type, with the same properties plus NoConventionReason (null when
+names can be generated).
+TerraformResourceType is always an array there, empty when Terraform
+doesn't model the resource type distinctly, so readers don't need to handle a string, an array
+and null.
+The file is written as UTF-8 without a byte order mark.
+A .jsonc -Path gets the same
+plain JSON, which is also valid JSON with comments.
 
 ## EXAMPLES
 
@@ -39,11 +49,20 @@ Get-CafResourceType -ResourceType *storage* | Export-CafResourceType -Path ./sto
 
 Exports just the storage-related resource types to CSV.
 
+### EXAMPLE 3
+```
+Export-CafResourceType -Path ./caf-resource-types.json
+```
+
+Writes every resource type to JSON, for a Bicep template to read with
+loadJsonContent('caf-resource-types.json') and look up an abbreviation with
+first(filter(types, t =\> t.ResourceType == 'Microsoft.Storage/storageAccounts')).Slug.
+
 ## PARAMETERS
 
 ### -Path
 Where to write the export.
-Must end in .csv, .md or .markdown.
+Must end in .csv, .md, .markdown, .json or .jsonc.
 
 ```yaml
 Type: String

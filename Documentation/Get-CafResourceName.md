@@ -10,7 +10,7 @@ returning just the name as a string.
 Get-CafResourceName [[-ResourceType] <String>] [-Alias <String>] [-Resource <String>]
  [-TerraformResourceType <String[]>] [-Prefix <String[]>] [-Suffix <String[]>] [-Region <String>]
  [-Separator <String>] [-Casing <String>] [-InstanceNumber <Int32>] [-InstanceNumberPadding <Int32>]
- [-Count <Int32>] [-RandomSuffixLength <Int32>] [-RandomSuffixSeed <Int32>] [-ConventionPath <String>]
+ [-Count <Int32>] [-RandomSuffixLength <Int32>] [-RandomSuffixSeed <String>] [-ConventionPath <String>]
  [-NoClean] [-ProgressAction <ActionPreference>] [<CommonParameters>]
 ```
 
@@ -121,6 +121,18 @@ Generates the same storage account name every time it's run, since the random su
 
 ### EXAMPLE 12
 ```
+$Seed = (Get-AzResourceGroup -Name rg-contoso).ResourceId
+Get-CafResourceName -Alias st -Prefix contoso -RandomSuffixLength 6 -RandomSuffixSeed $Seed
+Get-CafResourceName -Alias kv -Prefix contoso -RandomSuffixLength 6 -RandomSuffixSeed $Seed
+```
+
+Seeds the suffix with a resource group's ID, so the names are stable for that resource group and
+differ for any other.
+The storage account and the key vault get different suffixes, although
+they share the seed.
+
+### EXAMPLE 13
+```
 Get-CafResourceName -ResourceType Microsoft.Web/sites -Resource 'Function app' -Prefix contoso, prod
 ```
 
@@ -128,7 +140,7 @@ Generates a function app name.
 -Resource is required here because 'Microsoft.Web/sites' is also
 used for web apps, which use a different abbreviation.
 
-### EXAMPLE 13
+### EXAMPLE 14
 ```
 Get-CafResourceName -ResourceType Microsoft.Web/sites -Alias func -Prefix contoso, prod
 ```
@@ -136,7 +148,7 @@ Get-CafResourceName -ResourceType Microsoft.Web/sites -Alias func -Prefix contos
 Equivalent to the previous example - -Alias disambiguates 'Microsoft.Web/sites' just like
 -Resource does, if you already know the abbreviation rather than the friendly name.
 
-### EXAMPLE 14
+### EXAMPLE 15
 ```
 Get-CafResourceType -Slug kv | Get-CafResourceName -Prefix contoso -RandomSuffixLength 4
 ```
@@ -144,7 +156,7 @@ Get-CafResourceType -Slug kv | Get-CafResourceName -Prefix contoso -RandomSuffix
 Pipes the resource type definition for the 'kv' (Key Vault) abbreviation straight into
 Get-CafResourceName.
 
-### EXAMPLE 15
+### EXAMPLE 16
 ```
 Get-CafResourceName -ResourceType Microsoft.Compute/virtualMachines -Prefix contoso -ConventionPath ./contoso.json
 ```
@@ -153,7 +165,7 @@ Uses -Prefix explicitly, but falls back to whatever -Suffix/-Region/-Separator/e
 are saved in
 contoso.json (see New-CafNamingConvention) for anything not specified here.
 
-### EXAMPLE 16
+### EXAMPLE 17
 ```
 Import-Csv ./resources.csv | Get-CafResourceName
 ```
@@ -411,17 +423,26 @@ Accept wildcard characters: False
 ```
 
 ### -RandomSuffixSeed
-Seeds -RandomSuffixLength's randomness, so the same seed reproduces the same name every time.
+Makes -RandomSuffixLength's suffix reproducible: the same seed and the same other inputs give the
+same name every time, on any platform or PowerShell version.
+Takes any string or number, e.g.
+a
+resource group or subscription ID, much like Bicep's uniqueString().
+The suffix is derived from
+the seed together with the resource type and the rest of the name, so one seed shared by a
+whole deployment still gives each resource, and each -Count instance, its own suffix.
+An empty
+value counts as not given.
 Also accepts -Rss.
 
 ```yaml
-Type: Int32
+Type: String
 Parameter Sets: (All)
 Aliases: Rss
 
 Required: False
 Position: Named
-Default value: 0
+Default value: None
 Accept pipeline input: True (ByPropertyName)
 Accept wildcard characters: False
 ```
