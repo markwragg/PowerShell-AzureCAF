@@ -8,9 +8,9 @@ function New-CafNamingConvention {
         -Prefix, -Suffix, -Region, -Separator, -Casing, -InstanceNumberPadding and -RandomSuffixLength.
         Anything also passed explicitly to Get-CafResourceName still takes precedence over the file.
 
-        -RandomSuffixSeed deliberately isn't included: a shared seed would make the "random" suffix
-        identical for everyone using the file, defeating the uniqueness -RandomSuffixLength exists for -
-        it only makes sense passed directly, per call.
+        -RandomSuffixSeed deliberately isn't included: with a seed shared through the file, everyone who
+        generated the same name from it would get the same "random" suffix, defeating the uniqueness
+        -RandomSuffixLength exists for. Pass a seed directly, per deployment, such as a resource group ID.
     .PARAMETER Path
         Where to save the convention file, e.g. './contoso.json'.
     .PARAMETER Prefix

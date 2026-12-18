@@ -23,8 +23,9 @@ param(
     [string]$region,
 
     # Seed for the random suffix - keep this fixed for a given deployment so the same resource
-    # names are generated every time the script is rerun with the same other parameters
-    [int]$randomSuffixSeed = 123
+    # names are generated every time the script is rerun with the same other parameters. The storage
+    # account and key vault still get different suffixes, since the suffix also depends on the name.
+    [string]$randomSuffixSeed = '123'
 )
 
 Import-Module AzureCAF

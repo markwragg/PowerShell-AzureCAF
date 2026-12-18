@@ -63,8 +63,12 @@ function Get-CafResourceName {
         Appends this many random lowercase alphanumeric characters, for resource types that need a
         globally-unique name. Falls back to -ConventionPath's value if not specified. Also accepts -Rsl.
     .PARAMETER RandomSuffixSeed
-        Seeds -RandomSuffixLength's randomness, so the same seed reproduces the same name every time.
-        Also accepts -Rss.
+        Makes -RandomSuffixLength's suffix reproducible: the same seed and the same other inputs give the
+        same name every time, on any platform or PowerShell version. Takes any string or number, e.g. a
+        resource group or subscription ID, much like Bicep's uniqueString(). The suffix is derived from
+        the seed together with the resource type and the rest of the name, so one seed shared by a
+        whole deployment still gives each resource, and each -Count instance, its own suffix. An empty
+        value counts as not given. Also accepts -Rss.
     .PARAMETER ConventionPath
         Path to a JSON file of organizational naming-convention defaults (created with
         New-CafNamingConvention) for -Prefix/-Suffix/-Region/-Separator/-Casing/-InstanceNumberPadding/
@@ -129,6 +133,14 @@ function Get-CafResourceName {
         Get-CafResourceName -ResourceType Microsoft.Storage/storageAccounts -Prefix contoso -RandomSuffixLength 6 -RandomSuffixSeed 42
 
         Generates the same storage account name every time it's run, since the random suffix is seeded.
+    .EXAMPLE
+        $Seed = (Get-AzResourceGroup -Name rg-contoso).ResourceId
+        Get-CafResourceName -Alias st -Prefix contoso -RandomSuffixLength 6 -RandomSuffixSeed $Seed
+        Get-CafResourceName -Alias kv -Prefix contoso -RandomSuffixLength 6 -RandomSuffixSeed $Seed
+
+        Seeds the suffix with a resource group's ID, so the names are stable for that resource group and
+        differ for any other. The storage account and the key vault get different suffixes, although
+        they share the seed.
     .EXAMPLE
         Get-CafResourceName -ResourceType Microsoft.Web/sites -Resource 'Function app' -Prefix contoso, prod
 
@@ -223,7 +235,7 @@ function Get-CafResourceName {
 
         [Parameter(ValueFromPipelineByPropertyName)]
         [Alias('Rss')]
-        [int]
+        [string]
         $RandomSuffixSeed,
 
         [string]

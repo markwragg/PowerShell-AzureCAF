@@ -49,7 +49,7 @@ Describe 'New-CafNamingConvention' {
         New-CafNamingConvention -Path $Path -Prefix 'contoso' -RandomSuffixLength 4
 
         Get-CafResourceName -ResourceType 'Microsoft.Compute/virtualMachines' -ConventionPath $Path -RandomSuffixSeed 1 |
-            Should -Be 'contoso-vm-idq1'
+            Should -Be 'contoso-vm-lmzr'
     }
 
     It 'Accepts -RandomSuffixLength via its -Rsl alias' {
