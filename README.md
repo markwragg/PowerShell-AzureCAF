@@ -397,6 +397,48 @@ When an abbreviation changes, the old one is kept in the entry's `PreviousSlugs`
 
 Exact values are covered: an ARM resource type, Terraform resource type, abbreviation, resource name, region name or region display name typed in full (in any case). Partial values aren't: `-ResourceType`, `-Resource`, `-TerraformResourceType` and `-Region` also accept part of a value when it matches only one entry, but a release that adds resource types or regions can make it match more than one, and then it fails. Name commands warn when a value only matched partially, naming the full value to use in scripts. Tab completion always fills in the full value.
 
+### Keeping names stable in scripts and pipelines
+
+Most Azure resources can't be renamed. If a script or pipeline regenerates a name on every run and the name changes, the next deployment doesn't update the existing resource: it creates a new one beside it, or fails. Generated names can change between versions of this module:
+
+- Before 1.0.0, any release can change them. For example, 0.10.0 changed Spain Central's abbreviation from `esc` to `spc`, and 0.12.0 changed every `-RandomSuffixSeed` suffix.
+- From 1.0.0, only a major release changes a name generated from the same full input values (see above).
+- Whatever the version, a name also changes if the inputs do: a partial value that becomes ambiguous, an edited naming convention file, or a random suffix with no `-RandomSuffixSeed`.
+
+Changes that affect generated names are marked `[Breaking]` in the [changelog](CHANGELOG.md). To keep names stable, do at least one of the following.
+
+**Pin the module version.** Install and import the exact version you tested with, and upgrade deliberately:
+
+```powershell
+Install-PSResource AzureCAF -Version 0.12.0
+# or: Install-Module AzureCAF -RequiredVersion 0.12.0
+
+Import-Module AzureCAF -RequiredVersion 0.12.0
+```
+
+Or declare it at the top of a script, so the script won't run with any other version:
+
+```powershell
+#Requires -Modules @{ ModuleName = 'AzureCAF'; RequiredVersion = '0.12.0' }
+```
+
+From 1.0.0 you can allow minor and patch releases, which don't change names, and stop at the next major version with `Install-PSResource AzureCAF -Version '[1.0.0, 2.0.0)'`.
+
+**Generate the names once and save them.** For long-lived resources, the safest option is not to regenerate names at all. Generate them once, check them, save them to a file kept in source control, and have deployments read that file:
+
+```powershell
+$Names = [ordered]@{
+    resourceGroup  = Get-CafResourceName -Alias rg -Suffix contoso, prod -Region uksouth
+    storageAccount = Get-CafResourceName -Alias st -Suffix contoso, prod -Region uksouth -RandomSuffixLength 6
+    keyVault       = Get-CafResourceName -Alias kv -Suffix contoso, prod -Region uksouth -RandomSuffixLength 4
+}
+$Names | ConvertTo-Json | Set-Content ./names.prod.json
+```
+
+A deployment then reads the saved names with `Get-Content ./names.prod.json -Raw | ConvertFrom-Json`, or with `loadJsonContent('names.prod.json')` in Bicep, and doesn't need this module at all. The names can't change unless someone edits the file, and since they're generated only once, a random suffix doesn't need a seed. Use the module again when you add resources, and use `Test-CafResourceName` to check names that someone edits by hand.
+
+Before upgrading the module in a pipeline that does regenerate names, generate them with both versions and compare the output. Any difference is a resource that the next deployment would recreate. This only works for names with no random suffix, or with a seeded one, since an unseeded suffix is different every time.
+
 ## Data source and maintenance
 
 `AzureCAF/Private/resourceDefinition.json` is a static, curated data set keyed by real ARM resource type (e.g. `Microsoft.Compute/virtualMachines`), built by joining:
