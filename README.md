@@ -18,6 +18,9 @@ Use this module as part of PowerShell deployment scripts to generate suitable na
 
 See the [Examples](/Examples/) folder for some sample usage scripts.
 
+> [!WARNING]
+> Until 1.0.0, a new release can change the names this module generates from the same inputs. 0.12.0 changed every name generated with `-RandomSuffixSeed`, and 0.10.0 changed the abbreviation for Spain Central from `esc` to `spc`. Most Azure resources can't be renamed, so a script that regenerates a changed name creates a new resource instead of updating the existing one. Pin the module version, or generate names once and save them, as described in [Keeping names stable in scripts and pipelines](#keeping-names-stable-in-scripts-and-pipelines). Changes to generated names are marked `[Breaking]` in the [changelog](CHANGELOG.md).
+
 ## Installation
 
 The module is published in the PowerShell Gallery, so if you have PowerShell 5 or newer can be installed by running:
