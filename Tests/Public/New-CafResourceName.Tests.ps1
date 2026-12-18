@@ -355,6 +355,74 @@ Describe 'New-CafResourceName' {
             $First.Name | Should -Not -Be $Second.Name
         }
 
+        # Pinned values: a seeded name is part of the version contract, so these may only change in a
+        # major release. They also catch a platform or PowerShell version that hashes differently.
+        It 'Generates the documented name for a seeded suffix' {
+            (New-CafResourceName -ResourceType 'Microsoft.Storage/storageAccounts' -Suffix 'contoso', 'prod' -RandomSuffixLength 6 -RandomSuffixSeed 456).Name |
+                Should -BeExactly 'stcontosoprod13ggwq'
+        }
+
+        It 'Generates the documented names for a seeded -Count batch' {
+            (New-CafResourceName -ResourceType 'Microsoft.Storage/storageAccounts' -Prefix 'contoso' -RandomSuffixLength 4 -Count 3 -RandomSuffixSeed 42).Name |
+                Should -BeExactly @('contosost0014xw7', 'contosost0024s5w', 'contosost003xe46')
+        }
+
+        It 'Gives different resource types different suffixes from the same seed' {
+            $Storage = New-CafResourceName -ResourceType 'Microsoft.Storage/storageAccounts' -Suffix 'contoso', 'prod' -RandomSuffixLength 6 -RandomSuffixSeed 456
+            $KeyVault = New-CafResourceName -ResourceType 'Microsoft.KeyVault/vaults' -Suffix 'contoso', 'prod' -RandomSuffixLength 6 -RandomSuffixSeed 456
+            $Storage.RandomSuffix | Should -Not -Be $KeyVault.RandomSuffix
+        }
+
+        It 'Gives names that differ only in prefix or suffix different suffixes from the same seed' {
+            $First = New-CafResourceName -ResourceType 'Microsoft.Storage/storageAccounts' -Suffix 'contoso', 'prod' -RandomSuffixLength 6 -RandomSuffixSeed 456
+            $Second = New-CafResourceName -ResourceType 'Microsoft.Storage/storageAccounts' -Suffix 'fabrikam', 'dev' -RandomSuffixLength 6 -RandomSuffixSeed 456
+            $First.RandomSuffix | Should -Not -Be $Second.RandomSuffix
+        }
+
+        It 'Accepts a string seed, such as a resource group ID' {
+            $Seed = '/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/rg-contoso'
+            $First = New-CafResourceName -ResourceType 'Microsoft.Storage/storageAccounts' -Prefix 'contoso' -RandomSuffixLength 8 -RandomSuffixSeed $Seed
+            $Second = New-CafResourceName -ResourceType 'Microsoft.Storage/storageAccounts' -Prefix 'contoso' -RandomSuffixLength 8 -RandomSuffixSeed $Seed
+            $Other = New-CafResourceName -ResourceType 'Microsoft.Storage/storageAccounts' -Prefix 'contoso' -RandomSuffixLength 8 -RandomSuffixSeed "$Seed-2"
+            $First.Name | Should -Match '^contosost[a-z0-9]{8}$'
+            $First.Name | Should -Be $Second.Name
+            $First.Name | Should -Not -Be $Other.Name
+        }
+
+        It 'Treats a number seed and the same number as a string alike' {
+            (New-CafResourceName -ResourceType 'Microsoft.Storage/storageAccounts' -Prefix 'contoso' -RandomSuffixLength 6 -RandomSuffixSeed 42).Name |
+                Should -Be (New-CafResourceName -ResourceType 'Microsoft.Storage/storageAccounts' -Prefix 'contoso' -RandomSuffixLength 6 -RandomSuffixSeed '42').Name
+        }
+
+        It 'Gives the same seeded suffix whatever the -Casing' {
+            $Plain = New-CafResourceName -ResourceType 'Microsoft.Compute/virtualMachines' -Prefix 'contoso' -RandomSuffixLength 8 -RandomSuffixSeed 42
+            $Upper = New-CafResourceName -ResourceType 'Microsoft.Compute/virtualMachines' -Prefix 'contoso' -RandomSuffixLength 8 -RandomSuffixSeed 42 -Casing Upper
+            $Upper.RandomSuffix | Should -BeExactly $Plain.RandomSuffix
+        }
+
+        It 'Generates a seeded suffix of the longest allowed length' {
+            (New-CafResourceName -ResourceType 'Microsoft.Compute/virtualMachines' -Prefix 'contoso' -RandomSuffixLength 24 -RandomSuffixSeed 42).RandomSuffix |
+                Should -Match '^[a-z0-9]{24}$'
+        }
+
+        It 'Does not carry a piped -RandomSuffixSeed over to a later object without one' {
+            $Results = @(
+                [pscustomobject]@{ Alias = 'kv'; Prefix = 'contoso'; RandomSuffixLength = 8; RandomSuffixSeed = '42' }
+                [pscustomobject]@{ Alias = 'kv'; Prefix = 'contoso'; RandomSuffixLength = 8 }
+            ) | New-CafResourceName
+            $Results[1].Name | Should -Not -Be $Results[0].Name
+        }
+
+        It 'Treats an empty piped -RandomSuffixSeed as not given' {
+            $Result = [pscustomobject]@{
+                ResourceType       = 'Microsoft.KeyVault/vaults'
+                Prefix             = 'contoso'
+                RandomSuffixLength = 4
+                RandomSuffixSeed   = ''
+            } | New-CafResourceName
+            $Result.Name | Should -Match '^contoso-kv-[a-z0-9]{4}$'
+        }
+
         It 'Ignores -RandomSuffixSeed when -RandomSuffixLength is not specified' {
             (New-CafResourceName -ResourceType 'Microsoft.Compute/virtualMachines' -Prefix 'contoso' -RandomSuffixSeed 42).Name |
                 Should -Be 'contoso-vm'
@@ -674,12 +742,12 @@ Describe 'New-CafResourceName' {
             # Prefix, InstanceNumberPadding (2, not the default 3) and RandomSuffixLength (4) all come
             # from the convention file here - only -InstanceNumber itself is passed explicitly.
             (New-CafResourceName -ResourceType 'Microsoft.Compute/virtualMachines' -ConventionPath $ConventionPath -InstanceNumber 1 -RandomSuffixSeed 1).Name |
-                Should -Be 'contoso-prod-vm-01-idq1'
+                Should -Be 'contoso-prod-vm-01-k79o'
         }
 
         It 'Lets an explicit parameter override the convention file' {
             (New-CafResourceName -ResourceType 'Microsoft.Compute/virtualMachines' -Prefix 'fabrikam' -ConventionPath $ConventionPath -InstanceNumber 1 -RandomSuffixSeed 1).Name |
-                Should -Be 'fabrikam-vm-01-idq1'
+                Should -Be 'fabrikam-vm-01-d0yo'
         }
 
         It 'Honors an empty-string Separator from the convention file instead of falling back to the default' {
@@ -762,7 +830,7 @@ Describe 'New-CafResourceName' {
             $Result = $VerboseOutput | Where-Object { $_ -isnot [System.Management.Automation.VerboseRecord] }
             $Verbose = $VerboseOutput | Where-Object { $_ -is [System.Management.Automation.VerboseRecord] }
 
-            $Result.Name | Should -Be 'contosostidq1'
+            $Result.Name | Should -Be 'contososted4w'
             $Verbose.Count | Should -BeGreaterThan 0
             ($Verbose.Message -join ' ') | Should -Match 'Reserving'
         }

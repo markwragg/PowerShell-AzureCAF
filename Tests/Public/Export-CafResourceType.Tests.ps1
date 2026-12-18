@@ -82,6 +82,76 @@ Describe 'Export-CafResourceType' {
         }
     }
 
+    Context 'JSON export' {
+
+        It 'Exports every resource type as a JSON array when nothing is piped in' {
+            $Path = Join-Path $TestDrive 'all.json'
+            Export-CafResourceType -Path $Path
+
+            $Json = Get-Content -Path $Path -Raw
+            $Json.TrimStart() | Should -Match '^\['
+            # ForEach-Object unrolls the array, which Windows PowerShell's ConvertFrom-Json emits as one object.
+            @($Json | ConvertFrom-Json | ForEach-Object { $_ }).Count | Should -Be (Get-CafResourceType).Count
+        }
+
+        It 'Writes a single resource type as a one-item array' {
+            $Path = Join-Path $TestDrive 'kv.json'
+            Get-CafResourceType -Alias 'kv' | Export-CafResourceType -Path $Path
+
+            (Get-Content -Path $Path -Raw).TrimStart() | Should -Match '^\['
+            $Items = @(Get-Content -Path $Path -Raw | ConvertFrom-Json | ForEach-Object { $_ })
+            $Items | Should -HaveCount 1
+            $Items[0].ResourceType | Should -Be 'Microsoft.KeyVault/vaults'
+            $Items[0].Slug | Should -Be 'kv'
+            $Items[0].MaxLength | Should -Be 24
+            $Items[0].Lowercase | Should -BeOfType [bool]
+        }
+
+        It 'Writes TerraformResourceType as an array, whether it has one value, several or none' {
+            $Path = Join-Path $TestDrive 'tf.json'
+            Get-CafResourceType -Alias 'kv' | Export-CafResourceType -Path $Path
+            (Get-Content -Path $Path -Raw) | Should -Match '"TerraformResourceType":\s*\[\s*"azurerm_key_vault"\s*\]'
+
+            Get-CafResourceType -ResourceType 'Microsoft.Compute/virtualMachines' | Export-CafResourceType -Path $Path -Force
+            (Get-Content -Path $Path -Raw | ConvertFrom-Json)[0].TerraformResourceType |
+                Should -Be @('azurerm_linux_virtual_machine', 'azurerm_windows_virtual_machine')
+
+            Get-CafResourceType | Where-Object { -not $_.TerraformResourceType } | Select-Object -First 1 |
+                Export-CafResourceType -Path $Path -Force
+            (Get-Content -Path $Path -Raw) | Should -Match '"TerraformResourceType":\s*\[\s*\]'
+        }
+
+        It 'Includes NoConventionReason, null for resource types whose names can be generated' {
+            $Path = Join-Path $TestDrive 'reason.json'
+            @(Get-CafResourceType -ResourceType 'Microsoft.Network/dnsZones') + @(Get-CafResourceType -Alias 'kv') |
+                Export-CafResourceType -Path $Path
+
+            $Items = Get-Content -Path $Path -Raw | ConvertFrom-Json
+            ($Items | Where-Object Slug -EQ 'dnsz').NoConventionReason | Should -Match 'domain name'
+            (Get-Content -Path $Path -Raw) | Should -Match '"NoConventionReason":\s*null'
+        }
+
+        It 'Writes UTF-8 without a byte order mark' {
+            $Path = Join-Path $TestDrive 'nobom.json'
+            Get-CafResourceType -Alias 'kv' | Export-CafResourceType -Path $Path
+
+            $Bytes = [System.IO.File]::ReadAllBytes($Path)
+            $Bytes[0] | Should -Be ([byte][char]'[')
+        }
+
+        It 'Resolves a relative -Path against the current location' {
+            Push-Location -Path $TestDrive
+            try {
+                Get-CafResourceType -Alias 'kv' | Export-CafResourceType -Path 'relative.json'
+            }
+            finally {
+                Pop-Location
+            }
+
+            Test-Path -Path (Join-Path $TestDrive 'relative.json') | Should -BeTrue
+        }
+    }
+
     Context 'Validation' {
 
         It 'Errors for an unsupported file extension' {

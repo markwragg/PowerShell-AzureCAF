@@ -73,8 +73,12 @@ function New-CafResourceName {
         Appends this many random lowercase alphanumeric characters, for resource types that need a
         globally-unique name. Falls back to -ConventionPath's value if not specified. Also accepts -Rsl.
     .PARAMETER RandomSuffixSeed
-        Seeds -RandomSuffixLength's randomness, so the same seed reproduces the same name every time.
-        Also accepts -Rss.
+        Makes -RandomSuffixLength's suffix reproducible: the same seed and the same other inputs give the
+        same name every time, on any platform or PowerShell version. Takes any string or number, e.g. a
+        resource group or subscription ID, much like Bicep's uniqueString(). The suffix is derived from
+        the seed together with the resource type and the rest of the name, so one seed shared by a
+        whole deployment still gives each resource, and each -Count instance, its own suffix. An empty
+        value counts as not given. Also accepts -Rss.
     .PARAMETER ConventionPath
         Path to a JSON file of organizational naming-convention defaults (created with
         New-CafNamingConvention) for -Prefix/-Suffix/-Region/-Separator/-Casing/-InstanceNumberPadding/
@@ -141,6 +145,14 @@ function New-CafResourceName {
         New-CafResourceName -ResourceType Microsoft.Storage/storageAccounts -Prefix contoso -RandomSuffixLength 6 -RandomSuffixSeed 42
 
         Generates the same storage account name every time it's run, since the random suffix is seeded.
+    .EXAMPLE
+        $Seed = (Get-AzResourceGroup -Name rg-contoso).ResourceId
+        New-CafResourceName -Alias st -Prefix contoso -RandomSuffixLength 6 -RandomSuffixSeed $Seed
+        New-CafResourceName -Alias kv -Prefix contoso -RandomSuffixLength 6 -RandomSuffixSeed $Seed
+
+        Seeds the suffix with a resource group's ID, so the names are stable for that resource group and
+        differ for any other. The storage account and the key vault get different suffixes, although
+        they share the seed.
     .EXAMPLE
         New-CafResourceName -ResourceType Microsoft.Web/sites -Resource 'Function app' -Prefix contoso, prod
 
@@ -240,7 +252,7 @@ function New-CafResourceName {
 
         [Parameter(ValueFromPipelineByPropertyName)]
         [Alias('Rss')]
-        [int]
+        [string]
         $RandomSuffixSeed,
 
         [string]
@@ -280,6 +292,36 @@ function New-CafResourceName {
                     default { $Str }
                 }
             }
+        }
+
+        $CharPool = 'abcdefghijklmnopqrstuvwxyz0123456789'
+
+        # Turns -RandomSuffixSeed (with the rest of the name) into a suffix. SHA-256 gives the same output on
+        # every platform, .NET version and PowerShell edition, so a seeded name can be part of the version
+        # contract. The hash is read as one unsigned number and written out in base 36 rather than mapping
+        # each byte to a character, which would favour the first few characters of $CharPool.
+        function Get-SeededSuffix {
+            param (
+                [string]$Material,
+                [int]$Length
+            )
+
+            $Sha256 = [System.Security.Cryptography.SHA256]::Create()
+            try {
+                $Hash = $Sha256.ComputeHash([System.Text.Encoding]::UTF8.GetBytes($Material))
+            }
+            finally {
+                $Sha256.Dispose()
+            }
+
+            # BigInteger reads bytes little-endian and signed, so a trailing zero byte keeps it positive.
+            $Number = [System.Numerics.BigInteger]::new([byte[]]($Hash + [byte]0))
+            $SuffixChars = [char[]]::new($Length)
+            for ($i = 0; $i -lt $Length; $i++) {
+                $SuffixChars[$i] = $CharPool[[int]($Number % $CharPool.Length)]
+                $Number = $Number / $CharPool.Length
+            }
+            [string]::new($SuffixChars)
         }
 
         # Only what was passed on the command line is bound at this point - pipeline input binds later,
@@ -445,15 +487,12 @@ function New-CafResourceName {
                 Write-Verbose "Trimmed from $beforeTrimLength to $mainBudget characters -> '$resourceName'."
             }
 
-            # A single shared Random, created once per pipeline item rather than per generated name, so a
-            # -RandomSuffixSeed produces a reproducible sequence of distinct suffixes across the whole -Count batch.
-            $Random = if ($EffectiveRandomSuffixLength -gt 0) {
-                if ($PSBoundParameters.ContainsKey('RandomSuffixSeed')) { [System.Random]::new($RandomSuffixSeed) } else { [System.Random]::new() }
-            }
-            else {
-                $null
-            }
-            $CharPool = 'abcdefghijklmnopqrstuvwxyz0123456789'
+            # An empty seed (e.g. a blank Import-Csv cell) counts as not given, like the other pipeline properties.
+            $HasRandomSuffixSeed = -not [string]::IsNullOrEmpty($RandomSuffixSeed)
+
+            # Only the unseeded path uses System.Random. A seeded suffix comes from a SHA-256 hash instead
+            # (see Get-SeededSuffix), whose output no .NET or PowerShell version can change.
+            $Random = if ($EffectiveRandomSuffixLength -gt 0 -and -not $HasRandomSuffixSeed) { [System.Random]::new() } else { $null }
 
             for ($InstanceCounter = $StartInstanceNumber; $InstanceCounter -le $EndInstanceNumber; $InstanceCounter++) {
                 $FinalName = $resourceName
@@ -468,11 +507,25 @@ function New-CafResourceName {
                     # Always lowercase alphanumeric, even for resource types that allow uppercase - the
                     # random suffix exists for uniqueness, not communication, and 36^RandomSuffixLength is
                     # already far more entropy than a uniqueness suffix needs.
-                    $SuffixChars = [char[]]::new($EffectiveRandomSuffixLength)
-                    for ($i = 0; $i -lt $EffectiveRandomSuffixLength; $i++) {
-                        $SuffixChars[$i] = $CharPool[$Random.Next($CharPool.Length)]
+                    if ($HasRandomSuffixSeed) {
+                        # The hash covers the resource type and the rest of the name as well as the seed, so
+                        # one seed shared by a whole deployment still gives each resource (and each -Count
+                        # instance) its own suffix. Lowercased, so -Casing doesn't change the suffix.
+                        $SeedMaterial = @(
+                            $RandomSuffixSeed
+                            $definition.ResourceType
+                            $definition.Resource
+                            ($FinalName.ToLowerInvariant())
+                        ) -join "`n"
+                        $RandomSuffix = Get-SeededSuffix -Material $SeedMaterial -Length $EffectiveRandomSuffixLength
                     }
-                    $RandomSuffix = [string]::new($SuffixChars)
+                    else {
+                        $SuffixChars = [char[]]::new($EffectiveRandomSuffixLength)
+                        for ($i = 0; $i -lt $EffectiveRandomSuffixLength; $i++) {
+                            $SuffixChars[$i] = $CharPool[$Random.Next($CharPool.Length)]
+                        }
+                        $RandomSuffix = [string]::new($SuffixChars)
+                    }
                     $FinalName = $FinalName + $ActualSeparator + $RandomSuffix
                     Write-Verbose "Appended random suffix '$RandomSuffix' -> '$FinalName'."
                 }

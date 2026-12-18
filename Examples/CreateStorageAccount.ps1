@@ -8,9 +8,9 @@
 .NOTES
     Uses -RandomSuffixSeed (alias -Rss) so the random suffix is derived deterministically from the
     seed rather than being different on every run. Pass a seed value that's stable for this
-    deployment (e.g. a hash of the organisation/environment/region, or just a fixed number you
-    choose and keep), so repeated runs - and repeated deployments by other people/pipelines using
-    the same inputs - always resolve to the same storage account name.
+    deployment (e.g. the resource group's ID, or just a fixed value you choose and keep), so
+    repeated runs - and repeated deployments by other people/pipelines using the same inputs -
+    always resolve to the same storage account name.
 #>
 [CmdletBinding(SupportsShouldProcess)]
 param(
@@ -32,7 +32,7 @@ param(
 
     # Seed for the random suffix - keep this fixed for a given deployment so the same storage
     # account name is generated every time the script is rerun with the same other parameters
-    [int]$randomSuffixSeed = 123
+    [string]$randomSuffixSeed = '123'
 )
 
 Import-Module AzureCAF

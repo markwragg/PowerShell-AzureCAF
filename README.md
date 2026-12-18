@@ -42,7 +42,7 @@ Install-PSResource AzureCAF
 | `Get-CafResourceType` | Looks up the Cloud Adoption Framework naming rules for one or more Azure resource types. |
 | `Get-CafRegion` | Looks up the abbreviation for one or more Azure regions. |
 | `New-CafNamingConvention` | Saves a reusable set of Get-CafResourceName defaults (prefix, suffix, region, separator, etc.) to a JSON file, so your organization's naming convention doesn't need to be retyped on every call. |
-| `Export-CafResourceType` | Exports the Cloud Adoption Framework naming rules for one or more resource types to a CSV or Markdown file. |
+| `Export-CafResourceType` | Exports the Cloud Adoption Framework naming rules for one or more resource types to a CSV, Markdown or JSON file. |
 
 ## Usage
 
@@ -74,7 +74,7 @@ If you want the generated name in a particular case, `-Casing` re-cases every se
 
 If you want to append a random string of characters to the end of a resource name (useful where you need to ensure global uniqueness), you can use `-RandomSuffixLength` (Alias: `-Rsl`) to define how many characters to append.
 
-By default, this will be randomly generated each time the cmdlet is called. If you want the random string to be consistent (but still unique for each resource), provide a value to `-RandomSuffixSeed` (Alias: `-Rss`) and when generating a name for the same resource, the module will always generate the same random string (this is useful if you want a script to be idempotent, i.e: the same resources are created wit hthe same names every time).
+By default, this will be randomly generated each time the cmdlet is called. If you want the random string to be consistent (but still unique for each resource), provide a value to `-RandomSuffixSeed` (Alias: `-Rss`), such as a resource group or subscription ID. When generating a name for the same resource with the same seed, the module will always generate the same random string, while other resources get different ones (this is useful if you want a script to be idempotent, i.e: the same resources are created with the same names every time).
 
 ### Generate a resource name
 
@@ -182,8 +182,18 @@ Pass `-RandomSuffixSeed` (Alias: `-Rss`) when you need the random suffix to be r
 Get-CafResourceName Microsoft.Storage/storageAccounts -Suffix contoso,prod -Rsl 6 -Rss 456
 ```
 ```text
-stcontosoprod8ws5dc
+stcontosoprod13ggwq
 ```
+
+The suffix is worked out from the seed together with the resource type and the rest of the name, so one seed can be shared by a whole deployment: each resource, and each name in a `-Count` batch, still gets its own suffix. The seed can be any string or number. A resource group or subscription ID works well, much like Bicep's `uniqueString(resourceGroup().id)`: names are stable for that resource group and differ in any other:
+
+```powershell
+$Seed = (Get-AzResourceGroup -Name rg-contoso-prod).ResourceId
+Get-CafResourceName Microsoft.Storage/storageAccounts -Suffix contoso,prod -Rsl 6 -Rss $Seed
+Get-CafResourceName Microsoft.KeyVault/vaults -Suffix contoso,prod -Rsl 6 -Rss $Seed
+```
+
+A seeded name is the same on every platform and PowerShell version, and is covered by the [versioning](#versioning) promise like any other generated name.
 
 If you need to generate a series of names for the same resource type, `-Count` can be used to generate several sequential instance numbers in one call, starting from a value specified via `-InstanceNumber`, or `1` if not used:
 
@@ -291,7 +301,7 @@ Get-CafResourceName Microsoft.Compute/virtualMachines -ConventionPath ./contoso-
 contoso-prod-vm-eus-01
 ```
 
-Anything you also specify explicitly (including via the pipeline) still takes precedence over the file. `-Region` is resolved and saved as its ARM name at this point, so a typo is caught here rather than on every later call that reads the file - `-RandomSuffixSeed` is deliberately not one of these saved defaults, since a shared seed baked into a convention file everyone reuses would make the "random" suffix identical for every one of those calls, defeating the uniqueness `-RandomSuffixLength` exists for.
+Anything you also specify explicitly (including via the pipeline) still takes precedence over the file. `-Region` is resolved and saved as its ARM name at this point, so a typo is caught here rather than on every later call that reads the file - `-RandomSuffixSeed` is deliberately not one of these saved defaults, since with a seed baked into a convention file everyone reuses, anyone generating the same name from it would get the same "random" suffix, defeating the uniqueness `-RandomSuffixLength` exists for. Pass a seed per deployment instead.
 
 ### Validate a resource name
 
@@ -341,11 +351,22 @@ Get-CafResourceType -Resource 'Key vault' | Get-CafResourceName -Prefix contoso 
 Get-CafResourceType -TerraformResourceType azurerm_storage_account
 ```
 
-Export it as a reference table for sharing outside PowerShell with `Export-CafResourceType` - the format (CSV or Markdown) is chosen from `-Path`'s extension:
+Export it as a reference table for sharing outside PowerShell with `Export-CafResourceType` - the format (CSV, Markdown or JSON) is chosen from `-Path`'s extension:
 
 ```powershell
 Export-CafResourceType -Path ./resource-types.md
 Get-CafResourceType -ResourceType *storage* | Export-CafResourceType -Path ./storage-types.csv
+```
+
+Export to `.json` for other tools to read. The file is an array with one object per resource type. It has the same properties as the CSV plus `NoConventionReason`, and `TerraformResourceType` is always an array. For example, a Bicep template can read the abbreviations and length limits without PowerShell:
+
+```powershell
+Export-CafResourceType -Path ./caf-resource-types.json
+```
+```bicep
+var cafTypes = loadJsonContent('caf-resource-types.json')
+var storage = first(filter(cafTypes, t => t.ResourceType == 'Microsoft.Storage/storageAccounts'))
+var storageAccountName = take('${storage.Slug}contoso${uniqueString(resourceGroup().id)}', storage.MaxLength)
 ```
 
 ### Discover regions
