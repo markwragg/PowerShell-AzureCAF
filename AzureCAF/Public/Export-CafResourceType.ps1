@@ -15,9 +15,10 @@ function Export-CafResourceType {
         with one object per resource type, with the same properties plus NoConventionReason (null when
         names can be generated). TerraformResourceType is always an array there, empty when Terraform
         doesn't model the resource type distinctly, so readers don't need to handle a string, an array
-        and null. The file is written as UTF-8 without a byte order mark.
+        and null. The file is written as UTF-8 without a byte order mark. A .jsonc -Path gets the same
+        plain JSON, which is also valid JSON with comments.
     .PARAMETER Path
-        Where to write the export. Must end in .csv, .md, .markdown or .json.
+        Where to write the export. Must end in .csv, .md, .markdown, .json or .jsonc.
     .PARAMETER InputObject
         Resource type definitions to export, as returned by Get-CafResourceType. Defaults to every
         resource type the module knows about (equivalent to piping in `Get-CafResourceType`) if nothing is
@@ -69,8 +70,8 @@ function Export-CafResourceType {
     end {
         $Extension = [System.IO.Path]::GetExtension($Path).ToLowerInvariant()
 
-        if ($Extension -notin '.csv', '.md', '.markdown', '.json') {
-            Write-Error "'$Path' must end in .csv, .md, .markdown or .json."
+        if ($Extension -notin '.csv', '.md', '.markdown', '.json', '.jsonc') {
+            Write-Error "'$Path' must end in .csv, .md, .markdown, .json or .jsonc."
             return
         }
 
@@ -89,7 +90,8 @@ function Export-CafResourceType {
 
         $Properties = 'ResourceType', 'Resource', 'Slug', 'TerraformResourceType', 'Scope', 'MinLength', 'MaxLength', 'Lowercase', 'Dashes'
 
-        if ($Extension -eq '.json') {
+        # Plain JSON is also valid JSONC, so .jsonc gets the same output.
+        if ($Extension -in '.json', '.jsonc') {
             $JsonItems = foreach ($Item in $Items) {
                 [pscustomobject][ordered]@{
                     ResourceType          = $Item.ResourceType

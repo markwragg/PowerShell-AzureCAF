@@ -139,6 +139,15 @@ Describe 'Export-CafResourceType' {
             $Bytes[0] | Should -Be ([byte][char]'[')
         }
 
+        It 'Writes the same plain JSON for a .jsonc extension' {
+            $JsonPath = Join-Path $TestDrive 'same.json'
+            $JsoncPath = Join-Path $TestDrive 'same.jsonc'
+            Get-CafResourceType -Alias 'kv' | Export-CafResourceType -Path $JsonPath
+            Get-CafResourceType -Alias 'kv' | Export-CafResourceType -Path $JsoncPath
+
+            Get-Content -Path $JsoncPath -Raw | Should -BeExactly (Get-Content -Path $JsonPath -Raw)
+        }
+
         It 'Resolves a relative -Path against the current location' {
             Push-Location -Path $TestDrive
             try {

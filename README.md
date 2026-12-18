@@ -358,7 +358,7 @@ Export-CafResourceType -Path ./resource-types.md
 Get-CafResourceType -ResourceType *storage* | Export-CafResourceType -Path ./storage-types.csv
 ```
 
-Export to `.json` for other tools to read. The file is an array with one object per resource type. It has the same properties as the CSV plus `NoConventionReason`, and `TerraformResourceType` is always an array. For example, a Bicep template can read the abbreviations and length limits without PowerShell:
+Export to `.json` (or `.jsonc`, which gets the same plain JSON) for other tools to read. The file is an array with one object per resource type. It has the same properties as the CSV plus `NoConventionReason`, and `TerraformResourceType` is always an array. For example, a Bicep template can read the abbreviations and length limits without PowerShell:
 
 ```powershell
 Export-CafResourceType -Path ./caf-resource-types.json
