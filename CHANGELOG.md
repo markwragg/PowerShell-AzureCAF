@@ -1,6 +1,6 @@
 # Change Log
 
-## !Deploy 0.13.0
+## [0.13.0] - 2026-12-22
 
 * Added the Service Bus topic subscription filter resource type (`Microsoft.ServiceBus/namespaces/topics/subscriptions/rules`), with the abbreviation `sbtsf` from Microsoft's [CAF resource abbreviations guide](https://learn.microsoft.com/en-us/azure/cloud-adoption-framework/ready/azure-best-practices/resource-abbreviations). It can also be identified with `-TerraformResourceType azurerm_servicebus_subscription_rule`. No existing names change, but a partial value such as `-ResourceType topics/subscriptions` now matches two resource types and fails, so use the full value.
 
