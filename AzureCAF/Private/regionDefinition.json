@@ -24,12 +24,6 @@
     "PairedRegion": "australiaeast"
   },
   {
-    "Region": "austriaeast",
-    "DisplayName": "Austria East",
-    "Slug": "aue",
-    "PairedRegion": null
-  },
-  {
     "Region": "belgiumcentral",
     "DisplayName": "Belgium Central",
     "Slug": "bec",

@@ -4,7 +4,7 @@ on:
   push:
     branches: [main]
   pull_request:
-    branches: [main]
+    branches: [main, test-refresh-pull-request]
   workflow_dispatch:
 
 env:
