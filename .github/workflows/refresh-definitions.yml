@@ -12,6 +12,7 @@ on:
 
 permissions:
   contents: write
+  issues: write
   pull-requests: write
 
 concurrency:
@@ -26,16 +27,16 @@ jobs:
 
       - name: Refresh resource definitions
         shell: pwsh
-        run: ./Build/Update-ResourceDefinition.ps1 -AutoApply -ReportPath ./resource-drift-report.txt
+        run: ./Build/Update-ResourceDefinition.ps1 -AutoApply -ReportPath ./resource-drift-report.txt -ReviewPath ./resource-review.md
 
       - name: Refresh region definitions
         shell: pwsh
-        run: ./Build/Update-RegionDefinition.ps1 -AutoApply -ReportPath ./region-drift-report.txt
+        run: ./Build/Update-RegionDefinition.ps1 -AutoApply -ReportPath ./region-drift-report.txt -ReviewPath ./region-review.md
 
       - name: Report Terraform resource type drift
         shell: pwsh
         continue-on-error: true
-        run: ./Build/Add-TerraformResourceType.ps1 -ReportPath ./terraform-drift-report.txt
+        run: ./Build/Add-TerraformResourceType.ps1 -ReportPath ./terraform-drift-report.txt -ReviewPath ./terraform-review.md
 
       - name: Build pull request body and job summary
         shell: pwsh
@@ -46,7 +47,7 @@ jobs:
           $body = @(
               'Automated refresh of `resourceDefinition.json` / `regionDefinition.json` from their upstream sources.'
               ''
-              'Only mechanical changes have been applied (see `Build/Update-ResourceDefinition.ps1` and `Build/Update-RegionDefinition.ps1`). Entries in the reports below that weren''t auto-applied need a manual look before or after merging. The Terraform resource type report is attached to the workflow run as an artifact.'
+              'Only mechanical changes have been applied (see `Build/Update-ResourceDefinition.ps1` and `Build/Update-RegionDefinition.ps1`). Entries in the reports below that weren''t auto-applied are listed in an issue labelled `data-review`. The Terraform resource type report is attached to the workflow run as an artifact.'
               ''
               ($sections -join "`n`n")
           ) -join "`n"
@@ -58,6 +59,14 @@ jobs:
         with:
           name: drift-reports
           path: ./*-drift-report.txt
+
+      # Separate from the pull request below, which is only opened when there's a mechanical change to
+      # commit. Uses the default token, not GH_PAT: GitHub doesn't notify you about your own issues.
+      - name: Open, update or close the review issue
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: ./Build/Update-ReviewIssue.ps1 -Path ./resource-review.md, ./region-review.md, ./terraform-review.md
 
       - name: Create or update pull request
         uses: peter-evans/create-pull-request@v7

@@ -43,6 +43,11 @@
     changes, directly to -Path. Everything else is still left for manual review.
 .PARAMETER ReportPath
     Optional path to also write the report to as a text file, in addition to the console.
+.PARAMETER ReviewPath
+    Optional path to also write a Markdown list of just the items that need a person to decide on
+    them: everything that -AutoApply doesn't apply. Written even when there are none, so a missing file
+    means the script didn't finish. The Refresh definitions workflow passes it to
+    Update-ReviewIssue.ps1.
 .EXAMPLE
     ./Build/Update-RegionDefinition.ps1
 
@@ -62,8 +67,13 @@ param(
     $AutoApply,
 
     [string]
-    $ReportPath
+    $ReportPath,
+
+    [string]
+    $ReviewPath
 )
+
+. (Join-Path $PSScriptRoot 'DriftReport.ps1')
 
 $RegionsListUrl = 'https://learn.microsoft.com/en-us/azure/reliability/regions-list'
 $AvmGeoCodesUrl = 'https://raw.githubusercontent.com/Azure/terraform-azurerm-avm-utl-regions/main/locals.geo.codes.tf.json'
@@ -249,7 +259,8 @@ function Get-RegionAbbreviation {
 
 # --- Compare ---
 
-$existing = @(Get-Content -Path $Path -Raw | ConvertFrom-Json)
+# ForEach-Object unrolls the array, which Windows PowerShell's ConvertFrom-Json emits as one object.
+$existing = @(Get-Content -Path $Path -Raw | ConvertFrom-Json | ForEach-Object { $_ })
 $existingByRegion = @{}
 $existingSlugs = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::OrdinalIgnoreCase)
 foreach ($e in $existing) {
@@ -345,6 +356,7 @@ $removed = foreach ($e in $existing) {
 # --- Report ---
 
 $reportLines = [System.Collections.Generic.List[string]]::new()
+$reviewLines = [System.Collections.Generic.List[string]]::new()
 $reportLines.Add("AzureCAF regionDefinition.json drift report - $(Get-Date -Format 'yyyy-MM-dd HH:mm')")
 $reportLines.Add("Compared $($existing.Count) existing entries against $($learnByRegion.Count) regions from Microsoft Learn, $($avmCodeByRegion.Count) + $($learnCodesByKey.Count) Microsoft geo-codes (AVM + Azure Backup docs) and $($abbreviationByRegion.Count) abbreviations from jlaundry.nz.")
 $reportLines.Add('')
@@ -355,23 +367,23 @@ foreach ($n in $newWithSlug) {
 }
 $reportLines.Add('')
 
-$reportLines.Add("== New: the available abbreviation is already used by another entry - coin one by hand ($($newSlugCollision.Count)) ==")
-foreach ($n in $newSlugCollision) {
-    $reportLines.Add("  $($n.Region) [$($n.DisplayName)] -> slug '$($n.Slug)' from $($n.Source) is already taken")
-}
-$reportLines.Add('')
+Add-DriftSection -Report $reportLines -Review $reviewLines -Title "New: the available abbreviation is already used by another entry - coin one by hand" -Item @(
+    foreach ($n in $newSlugCollision) {
+        "$($n.Region) [$($n.DisplayName)] -> slug '$($n.Slug)' from $($n.Source) is already taken"
+    }
+)
 
-$reportLines.Add("== New: no abbreviation available - coin one by hand ($($newNoSlug.Count)) ==")
-foreach ($n in $newNoSlug) {
-    $reportLines.Add("  $($n.Region) [$($n.DisplayName)], paired region '$($n.PairedRegion)'")
-}
-$reportLines.Add('')
+Add-DriftSection -Report $reportLines -Review $reviewLines -Title "New: no abbreviation available - coin one by hand" -Item @(
+    foreach ($n in $newNoSlug) {
+        "$($n.Region) [$($n.DisplayName)], paired region '$($n.PairedRegion)'"
+    }
+)
 
-$reportLines.Add("== New sovereign cloud regions on jlaundry.nz ($(@($newSovereign).Count)) ==")
-foreach ($n in $newSovereign) {
-    $reportLines.Add("  $($n.Region) [$($n.DisplayName)] ($($n.Cloud)) -> slug '$($n.Slug)' from $($n.Source)")
-}
-$reportLines.Add('')
+Add-DriftSection -Report $reportLines -Review $reviewLines -Title "New sovereign cloud regions on jlaundry.nz" -Item @(
+    foreach ($n in $newSovereign) {
+        "$($n.Region) [$($n.DisplayName)] ($($n.Cloud)) -> slug '$($n.Slug)' from $($n.Source)"
+    }
+)
 
 $reportLines.Add("== Display name changed on Microsoft Learn ($($displayNameChanged.Count)) ==")
 foreach ($c in $displayNameChanged) {
@@ -385,23 +397,23 @@ foreach ($c in $pairedRegionChanged) {
 }
 $reportLines.Add('')
 
-$reportLines.Add("== Paired region couldn't be matched to a region on Microsoft Learn - check by hand ($($unmappedPairedRegion.Count)) ==")
-foreach ($u in $unmappedPairedRegion) {
-    $reportLines.Add("  $($u.Region): paired with '$($u.PairedDisplayName)', currently stored as '$($u.Current)'")
-}
-$reportLines.Add('')
+Add-DriftSection -Report $reportLines -Review $reviewLines -Title "Paired region couldn't be matched to a region on Microsoft Learn - check by hand" -Item @(
+    foreach ($u in $unmappedPairedRegion) {
+        "$($u.Region): paired with '$($u.PairedDisplayName)', currently stored as '$($u.Current)'"
+    }
+)
 
-$reportLines.Add("== Slug differs from the upstream abbreviation - breaking change, review only, never auto-applied ($($slugDiffers.Count)) ==")
-foreach ($s in $slugDiffers) {
-    $reportLines.Add("  $($s.Region): '$($s.Current)', upstream $($s.Upstream) (if applied, add '$($s.Current)' to the entry's PreviousSlugs so -Region '$($s.Current)' keeps working)")
-}
-$reportLines.Add('')
+Add-DriftSection -Report $reportLines -Review $reviewLines -Title "Slug differs from the upstream abbreviation - breaking change, review only, never auto-applied" -Item @(
+    foreach ($s in $slugDiffers) {
+        "$($s.Region): '$($s.Current)', upstream $($s.Upstream) (if applied, add '$($s.Current)' to the entry's PreviousSlugs so -Region '$($s.Current)' keeps working)"
+    }
+)
 
-$reportLines.Add("== In regionDefinition.json but in none of the sources - review for rename/removal ($(@($removed).Count)) ==")
-foreach ($r in $removed) {
-    $reportLines.Add("  $($r.Region) [$($r.DisplayName)] (slug '$($r.Slug)')")
-}
-$reportLines.Add('')
+Add-DriftSection -Report $reportLines -Review $reviewLines -Title "In regionDefinition.json but in none of the sources - review for rename/removal" -Item @(
+    foreach ($r in $removed) {
+        "$($r.Region) [$($r.DisplayName)] (slug '$($r.Slug)')"
+    }
+)
 
 if ($AutoApply) {
     $updatedEntries = [System.Collections.Generic.List[object]]::new($existing)
@@ -445,4 +457,9 @@ Write-Output $report
 if ($ReportPath) {
     Set-Content -Path $ReportPath -Value $report
     Write-Output "`nReport also written to $ReportPath"
+}
+
+if ($ReviewPath) {
+    Set-DriftReviewFile -Path $ReviewPath -Review $reviewLines
+    Write-Output "Items that need a decision written to $ReviewPath"
 }

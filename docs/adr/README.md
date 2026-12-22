@@ -20,6 +20,7 @@ ADRs 1 to 12 were written on 2026-12-15, after the fact.
 | [12](0012-get-cafresourcename-calls-new-cafresourcename-directly.md) | `Get-CafResourceName` calls `New-CafResourceName` directly for each object | 2026-12-15 |
 | [13](0013-names-arent-generated-where-a-convention-cant-apply.md) | Names aren't generated where a convention can't apply | 2026-12-15 |
 | [14](0014-seeded-suffixes-come-from-a-hash-of-the-seed-and-the-name.md) | Seeded suffixes come from a hash of the seed and the name | 2026-12-18 |
+| [15](0015-changes-that-need-a-decision-go-to-an-issue.md) | Data changes that need a decision go to an issue | 2026-12-22 |
 
 ## Adding a record
 

@@ -31,6 +31,13 @@
     deleting an entry that was actually just renamed. Slugs that changed upstream are also only
     reported, never applied: changing an existing entry's slug changes every name generated with
     it, so it's a breaking change that should only ship in a major release.
+
+    Differences that a maintainer has already looked at and decided to keep are listed in
+    Build/reviewedDrift.json. They're counted in the report but not listed, so that anything listed is
+    new. To record another one, add its line from the report to that file: under NotAdded, up to and
+    including the slug and with a reason, for a type on the guide that the module leaves out, or under
+    NotOnGuide for a type the module has that isn't on the guide. If the slug changes later, it's
+    reported again.
 .PARAMETER Path
     Path to the resourceDefinition.json file to report on (and, with -AutoApply, update). Defaults
     to the module's own copy at AzureCAF/Private/resourceDefinition.json.
@@ -42,6 +49,13 @@
     -ListAvailable. Requires the Az.Resources module and an active Connect-AzAccount session.
 .PARAMETER ReportPath
     Optional path to also write the report to as a text file, in addition to the console.
+.PARAMETER ReviewPath
+    Optional path to also write a Markdown list of just the items that need a person to decide on
+    them: everything that -AutoApply doesn't apply, less the differences recorded in -ReviewedPath.
+    Written even when there are none, so a missing file means the script didn't finish. The Refresh
+    definitions workflow passes it to Update-ReviewIssue.ps1.
+.PARAMETER ReviewedPath
+    Path to the JSON file of already reviewed differences. Defaults to Build/reviewedDrift.json.
 .EXAMPLE
     ./Build/Update-ResourceDefinition.ps1
 
@@ -68,8 +82,16 @@ param(
     $CompareAzResourceProvider,
 
     [string]
-    $ReportPath
+    $ReportPath,
+
+    [string]
+    $ReviewPath,
+
+    [string]
+    $ReviewedPath = (Join-Path $PSScriptRoot 'reviewedDrift.json')
 )
+
+. (Join-Path $PSScriptRoot 'DriftReport.ps1')
 
 $AbbreviationGuideUrl = 'https://learn.microsoft.com/en-us/azure/cloud-adoption-framework/ready/azure-best-practices/resource-abbreviations'
 $NamingRulesGuideUrl = 'https://learn.microsoft.com/en-us/azure/azure-resource-manager/management/resource-name-rules'
@@ -125,9 +147,21 @@ function Get-CafAbbreviationTable {
 
 Write-Output "Fetching $AbbreviationGuideUrl ..."
 $scraped = @(Get-CafAbbreviationTable -Uri $AbbreviationGuideUrl)
+
+# Without this, a change to the page's layout would report every entry as no longer on the guide.
+if ($scraped.Count -eq 0) {
+    throw "Couldn't parse any resource types from $AbbreviationGuideUrl - the page layout may have changed."
+}
 Write-Output "Parsed $($scraped.Count) resource rows.`n"
 
-$existing = @(Get-Content -Path $DataFilePath -Raw | ConvertFrom-Json)
+# Keyed on the text the report shows, slug included, so a later change to the slug is reported again.
+$reviewed = Get-Content -Path $ReviewedPath -Raw | ConvertFrom-Json
+$reviewedNew = [System.Collections.Generic.HashSet[string]]::new([string[]]@($reviewed.NotAdded.Entry))
+$reviewedNotOnGuide = [System.Collections.Generic.HashSet[string]]::new([string[]]@($reviewed.NotOnGuide))
+$reviewedCount = 0
+
+# ForEach-Object unrolls the array, which Windows PowerShell's ConvertFrom-Json emits as one object.
+$existing = @(Get-Content -Path $DataFilePath -Raw | ConvertFrom-Json | ForEach-Object { $_ })
 $existingByKey = @{}
 $existingBySlug = @{}
 foreach ($e in $existing) {
@@ -155,6 +189,11 @@ foreach ($row in $scraped) {
         continue
     }
 
+    if ($reviewedNew.Contains("$($row.ArmType) [$($row.Resource)] -> slug '$($row.Slug)'")) {
+        $reviewedCount++
+        continue
+    }
+
     if ($existingBySlug.ContainsKey($row.Slug)) {
         $newBorrowable.Add([pscustomobject]@{ ResourceType = $row.ArmType; Resource = $row.Resource; Qualifier = $row.Qualifier; Slug = $row.Slug; LikeExisting = $existingBySlug[$row.Slug][0].ResourceType; SourceEntry = $existingBySlug[$row.Slug][0] })
     }
@@ -166,13 +205,19 @@ foreach ($row in $scraped) {
 $removed = foreach ($e in $existing) {
     $key = "$($e.ResourceType)|$($e.Resource)"
     if (-not $seenKeys.Contains($key)) {
+        if ($reviewedNotOnGuide.Contains("$($e.ResourceType) [$($e.Resource)] (slug '$($e.Slug)')")) {
+            $reviewedCount++
+            continue
+        }
         [pscustomobject]@{ ResourceType = $e.ResourceType; Resource = $e.Resource; Slug = $e.Slug }
     }
 }
 
 $reportLines = [System.Collections.Generic.List[string]]::new()
+$reviewLines = [System.Collections.Generic.List[string]]::new()
 $reportLines.Add("AzureCAF resourceDefinition.json drift report - $(Get-Date -Format 'yyyy-MM-dd HH:mm')")
 $reportLines.Add("Compared $($existing.Count) existing entries against $($scraped.Count) rows scraped from the CAF abbreviation guide.")
+$reportLines.Add("Not listed: $reviewedCount difference(s) already reviewed, see Build/reviewedDrift.json.")
 $reportLines.Add('')
 
 $reportLines.Add("== New: naming-rule data can be borrowed from an existing entry with the same slug ($($newBorrowable.Count)) ==")
@@ -182,24 +227,24 @@ foreach ($n in $newBorrowable) {
 }
 $reportLines.Add('')
 
-$reportLines.Add("== New: no existing naming-rule data for this slug - needs the naming rules guide ($($newNoRules.Count)) ==")
-foreach ($n in $newNoRules) {
-    $qualifierNote = if ($n.Qualifier) { " ($($n.Qualifier))" } else { '' }
-    $reportLines.Add("  $($n.ResourceType)$qualifierNote [$($n.Resource)] -> slug '$($n.Slug)'. See $NamingRulesGuideUrl for $($n.ResourceType.Split('/')[0])")
-}
-$reportLines.Add('')
+Add-DriftSection -Report $reportLines -Review $reviewLines -Title 'New: no existing naming-rule data for this slug - needs the naming rules guide' -Item @(
+    foreach ($n in $newNoRules) {
+        $qualifierNote = if ($n.Qualifier) { " ($($n.Qualifier))" } else { '' }
+        "$($n.ResourceType)$qualifierNote [$($n.Resource)] -> slug '$($n.Slug)'. See $NamingRulesGuideUrl for $($n.ResourceType.Split('/')[0])"
+    }
+)
 
-$reportLines.Add("== Slug changed upstream - breaking change, review only, never auto-applied ($($slugChanged.Count)) ==")
-foreach ($s in $slugChanged) {
-    $reportLines.Add("  $($s.ResourceType) [$($s.Resource)]: '$($s.OldSlug)' -> '$($s.NewSlug)' (if applied, add '$($s.OldSlug)' to the entry's PreviousSlugs so -Alias '$($s.OldSlug)' keeps working)")
-}
-$reportLines.Add('')
+Add-DriftSection -Report $reportLines -Review $reviewLines -Title 'Slug changed upstream - breaking change, review only, never auto-applied' -Item @(
+    foreach ($s in $slugChanged) {
+        "$($s.ResourceType) [$($s.Resource)]: '$($s.OldSlug)' -> '$($s.NewSlug)' (if applied, add '$($s.OldSlug)' to the entry's PreviousSlugs so -Alias '$($s.OldSlug)' keeps working)"
+    }
+)
 
-$reportLines.Add("== In resourceDefinition.json but no longer on the abbreviation guide - review for rename/removal ($(@($removed).Count)) ==")
-foreach ($r in $removed) {
-    $reportLines.Add("  $($r.ResourceType) [$($r.Resource)] (slug '$($r.Slug)')")
-}
-$reportLines.Add('')
+Add-DriftSection -Report $reportLines -Review $reviewLines -Title 'In resourceDefinition.json but no longer on the abbreviation guide - review for rename/removal' -Item @(
+    foreach ($r in $removed) {
+        "$($r.ResourceType) [$($r.Resource)] (slug '$($r.Slug)')"
+    }
+)
 
 if ($CompareAzResourceProvider) {
     $reportLines.Add('== Live Azure resource provider coverage ==')
@@ -275,4 +320,9 @@ Write-Output $report
 if ($ReportPath) {
     Set-Content -Path $ReportPath -Value $report
     Write-Output "`nReport also written to $ReportPath"
+}
+
+if ($ReviewPath) {
+    Set-DriftReviewFile -Path $ReviewPath -Review $reviewLines
+    Write-Output "Items that need a decision written to $ReviewPath"
 }
