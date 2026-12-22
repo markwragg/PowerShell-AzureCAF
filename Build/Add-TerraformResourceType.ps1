@@ -34,6 +34,11 @@
     AzureCAF/Private/resourceDefinition.json.
 .PARAMETER ReportPath
     Optional path to also write the report to as a text file, in addition to the console.
+.PARAMETER ReviewPath
+    Optional path to also write a Markdown list of just the items that need a person to decide on
+    them: stored names that no longer exist. Entries that were never mapped are left out, since most have
+    no azurerm equivalent. Written even when there are none, so a missing file means the script didn't
+    finish. The Refresh definitions workflow passes it to Update-ReviewIssue.ps1.
 .EXAMPLE
     ./Build/Add-TerraformResourceType.ps1
 
@@ -49,8 +54,13 @@ param(
     $Path = (Join-Path $PSScriptRoot '..\AzureCAF\Private\resourceDefinition.json'),
 
     [string]
-    $ReportPath
+    $ReportPath,
+
+    [string]
+    $ReviewPath
 )
+
+. (Join-Path $PSScriptRoot 'DriftReport.ps1')
 
 $AzurermDocsTreeUrl = 'https://api.github.com/repos/hashicorp/terraform-provider-azurerm/git/trees/567aadb0bb0bf06b7f87596cd512977ef7ba6954'
 $AzurermRepoApiUrl = 'https://api.github.com/repos/hashicorp/terraform-provider-azurerm/contents/website/docs'
@@ -70,7 +80,8 @@ Write-Output "Fetching $DocsRTreeUrl ..."
 $DocsRTree = Invoke-RestMethod -Uri $DocsRTreeUrl -UseBasicParsing
 
 if ($DocsRTree.truncated) {
-    Write-Warning 'The docs/r tree response was truncated - results may be incomplete.'
+    Write-Error "The docs/r tree response was truncated, so resources that still exist would be reported as removed."
+    return
 }
 
 $RealResourceNames = [System.Collections.Generic.HashSet[string]]::new([string[]]@(
@@ -79,12 +90,17 @@ $RealResourceNames = [System.Collections.Generic.HashSet[string]]::new([string[]
 
 Write-Output "Found $($RealResourceNames.Count) real azurerm_* resources.`n"
 
-$existing = @(Get-Content -Path $Path -Raw | ConvertFrom-Json)
+# ForEach-Object unrolls the array, which Windows PowerShell's ConvertFrom-Json emits as one object.
+$existing = @(Get-Content -Path $Path -Raw | ConvertFrom-Json | ForEach-Object { $_ })
 
 $drifted = [System.Collections.Generic.List[object]]::new()
 foreach ($e in $existing) {
-    if ($e.TerraformResourceType -and -not $RealResourceNames.Contains($e.TerraformResourceType)) {
-        $drifted.Add($e)
+    # A resource type can map to several azurerm resources (e.g. a VM's Linux and Windows variants), so
+    # each name is checked, and reported, on its own.
+    foreach ($name in @($e.TerraformResourceType | Where-Object { $_ })) {
+        if (-not $RealResourceNames.Contains($name)) {
+            $drifted.Add([pscustomobject]@{ ResourceType = $e.ResourceType; Resource = $e.Resource; Name = $name })
+        }
     }
 }
 
@@ -104,15 +120,16 @@ catch {
 }
 
 $reportLines = [System.Collections.Generic.List[string]]::new()
+$reviewLines = [System.Collections.Generic.List[string]]::new()
 $reportLines.Add("AzureCAF TerraformResourceType drift report - $(Get-Date -Format 'yyyy-MM-dd HH:mm')")
 $reportLines.Add("Compared $($existing.Count) entries ($(@($existing | Where-Object TerraformResourceType).Count) currently mapped) against $($RealResourceNames.Count) real azurerm_* resources.")
 $reportLines.Add('')
 
-$reportLines.Add("== Stored TerraformResourceType no longer exists upstream - renamed or removed, needs review ($($drifted.Count)) ==")
-foreach ($d in $drifted) {
-    $reportLines.Add("  $($d.ResourceType) [$($d.Resource)]: '$($d.TerraformResourceType)' no longer found in the azurerm provider")
-}
-$reportLines.Add('')
+Add-DriftSection -Report $reportLines -Review $reviewLines -Title 'Stored TerraformResourceType no longer exists upstream - renamed or removed, needs review' -Item @(
+    foreach ($d in $drifted) {
+        "$($d.ResourceType) [$($d.Resource)]: '$($d.Name)' no longer found in the azurerm provider"
+    }
+)
 
 $reportLines.Add("== Still unmapped - candidates below are unverified, cross-check each against the real provider docs before adding ($($unmapped.Count)) ==")
 foreach ($u in $unmapped) {
@@ -130,4 +147,9 @@ Write-Output $report
 if ($ReportPath) {
     Set-Content -Path $ReportPath -Value $report
     Write-Output "`nReport also written to $ReportPath"
+}
+
+if ($ReviewPath) {
+    Set-DriftReviewFile -Path $ReviewPath -Review $reviewLines
+    Write-Output "Items that need a decision written to $ReviewPath"
 }
