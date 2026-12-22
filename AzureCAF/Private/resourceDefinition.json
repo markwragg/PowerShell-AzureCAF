@@ -3262,6 +3262,19 @@
     "ValidationRegex": "^(?:[a-zA-Z0-9]|[a-zA-Z0-9][a-zA-Z0-9_\\.-]{0,48}[a-zA-Z0-9])$"
   },
   {
+    "ResourceType": "Microsoft.ServiceBus/namespaces/topics/subscriptions/rules",
+    "Resource": "Service Bus topic subscription filter",
+    "Slug": "sbtsf",
+    "TerraformResourceType": "azurerm_servicebus_subscription_rule",
+    "Scope": "parent",
+    "MinLength": 1,
+    "MaxLength": 50,
+    "Lowercase": false,
+    "Dashes": true,
+    "InvalidCharsRegex": "[^0-9A-Za-z._-]",
+    "ValidationRegex": "^(?:[a-zA-Z0-9]|[a-zA-Z0-9][a-zA-Z0-9_\\.-]{0,48}[a-zA-Z0-9])$"
+  },
+  {
     "ResourceType": "Microsoft.ServiceFabric/clusters",
     "Resource": "Service Fabric cluster",
     "Slug": "sf",
